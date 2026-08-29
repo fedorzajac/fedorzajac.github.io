@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pixel Jello</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="brand"><span class="dot"></span> Pixel Jello</div>
+
+    <div class="group">
+      <select id="presetSelect">
+        <option value="">Veľkosť plátna…</option>
+        <option value="16x16">16 × 16 (ikona)</option>
+        <option value="32x32" selected>32 × 32 (štandard)</option>
+        <option value="64x64">64 × 64 (retina)</option>
+        <option value="24x36">24 × 36 (pomer 2:3)</option>
+        <option value="128x128">128 × 128 (HD)</option>
+      </select>
+      <input type="number" id="customW" min="1" max="256" value="32" title="Šírka" />
+      <span style="color:var(--text-dim)">×</span>
+      <input type="number" id="customH" min="1" max="256" value="32" title="Výška" />
+      <button id="applySizeBtn">Nastaviť</button>
+    </div>
+
+    <div class="spacer"></div>
+
+    <div class="group">
+      <button id="undoBtn" title="Späť (Ctrl+Z)">↩ Späť</button>
+      <button id="redoBtn" title="Znova (Ctrl+Shift+Z)">↪ Znova</button>
+      <button id="gridBtn" class="toggled" title="Mriežka">▦</button>
+    </div>
+
+    <div class="group">
+      <button id="exportPngBtn">Export PNG</button>
+      <button id="exportZipBtn" disabled>Export sekvencie (ZIP)</button>
+      <button id="exportGifBtn" disabled class="primary">Export GIF</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <aside class="left-panel">
+
+      <div>
+        <div class="section-title">Nástroje</div>
+        <div class="tool-grid" id="toolGrid"></div>
+      </div>
+
+      <hr />
+
+      <div>
+        <div class="section-title">Farba (RGB + alfa)</div>
+        <div class="color-row">
+          <div class="swatch-wrap"><div id="swatchColor"></div></div>
+          <input type="color" id="colorPicker" value="#3d8bfd" style="width:0;height:0;padding:0;border:0;position:absolute;opacity:0;pointer-events:none;" />
+          <button id="colorPickerBtn" style="flex:1">Vybrať farbu</button>
+        </div>
+        <div style="margin-top:8px">
+          <label class="small">Priehľadnosť farby: <span id="alphaVal">100%</span></label>
+          <input type="range" id="alphaRange" min="0" max="100" value="100" />
+        </div>
+      </div>
+
+      <hr />
+
+      <div>
+        <div class="section-title">Zoom: <span id="zoomVal">16×</span></div>
+        <div class="zoom-row">
+          <button id="zoomMinus">－</button>
+          <input type="range" id="zoomRange" min="4" max="40" step="1" value="16" />
+          <button id="zoomPlus">＋</button>
+        </div>
+      </div>
+
+      <hr />
+
+      <div class="trace-panel">
+        <div class="section-title">Obtiahnutie (referenčný obrázok)</div>
+        <input type="file" id="traceFileInput" accept="image/*" class="hidden" />
+        <button id="traceUploadBtn" class="trace-upload-btn">🖼 Nahrať obrázok na podklad</button>
+
+        <div id="traceControls" class="trace-controls hidden">
+          <img id="traceThumb" class="trace-thumb" alt="náhľad" />
+          <div class="trace-row">
+            <label class="small">Viditeľný</label>
+            <button id="traceVisibleBtn" class="toggled icon-btn" title="Viditeľný / skrytý" aria-label="Viditeľný / skrytý"></button>
+          </div>
+          <div>
+            <label class="small">Priehľadnosť podkladu: <span id="traceOpacityVal">50%</span></label>
+            <input type="range" id="traceOpacityRange" min="0" max="100" value="50" />
+          </div>
+          <div>
+            <label class="small">Veľkosť (škálovanie): <span id="traceScaleVal">100%</span></label>
+            <input type="range" id="traceScaleRange" min="5" max="400" value="100" />
+          </div>
+          <div class="trace-row">
+            <button id="traceMoveBtn" style="flex:1">✥ Posúvať ťahaním</button>
+          </div>
+          <div class="trace-row">
+            <button id="traceRemoveBtn" class="danger" style="flex:1">🗑 Odstrániť obrázok</button>
+          </div>
+          <div class="small" style="color:var(--text-dim); line-height:1.4;">
+            Obrázok je len vizuálna pomôcka na pozadí — nekreslí sa a neexportuje sa spolu s pixel artom.
+          </div>
+        </div>
+      </div>
+
+      <hr />
+
+      <div id="animPreviewSection" class="hidden">
+        <div class="section-title">Náhľad animácie</div>
+        <canvas id="animPreviewCanvas" class="anim-preview-box" width="64" height="64"></canvas>
+        <div style="margin-top:8px; display:flex; gap:6px;">
+          <button id="playBtn" style="flex:1">▶ Prehrať</button>
+        </div>
+        <div style="margin-top:8px;">
+          <label class="small">Rýchlosť: <span id="speedVal">4</span> fps</label>
+          <input type="range" id="speedRange" min="1" max="24" step="1" value="4" />
+        </div>
+      </div>
+
+      <div class="spacer" style="flex:1"></div>
+
+      <button id="clearBtn" class="danger">🗑 Vymazať plátno</button>
+    </aside>
+
+    <div class="canvas-area">
+      <div class="canvas-scroll">
+        <div class="canvas-pad">
+          <div class="canvas-stack" id="canvasStack">
+            <canvas id="checkerCanvas"></canvas>
+            <canvas id="traceCanvas"></canvas>
+            <canvas id="pixelCanvas"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="frames-strip">
+        <div class="frames-strip-header">
+          <div class="section-title" id="framesCountLabel">SNÍMKY (0)</div>
+          <div class="spacer"></div>
+          <button id="addFrameBtn">＋ Pridať aktuálny snímok</button>
+        </div>
+        <div class="frames-row" id="framesRow">
+          <div class="frames-empty" id="framesEmptyMsg">Zatiaľ žiadne snímky — nakresli niečo a klikni na „Pridať aktuálny snímok“.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+
+/* =========================================================================
+   ENCODERS: CRC32, minimal ZIP (store), animated GIF89a (LZW)
+   ========================================================================= */
+
+const CRC_TABLE = (function () {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+function crc32(bytes) {
+  let crc = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+class ByteWriter {
+  constructor() { this.chunks = []; this.length = 0; }
+  pushU8(v) { this.chunks.push(Uint8Array.of(v & 0xFF)); this.length += 1; }
+  pushU16(v) { this.chunks.push(Uint8Array.of(v & 0xFF, (v >>> 8) & 0xFF)); this.length += 2; }
+  pushU32(v) { this.chunks.push(Uint8Array.of(v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) & 0xFF)); this.length += 4; }
+  pushBytes(bytes) { this.chunks.push(bytes); this.length += bytes.length; }
+  toUint8Array() {
+    const out = new Uint8Array(this.length);
+    let off = 0;
+    for (const c of this.chunks) { out.set(c, off); off += c.length; }
+    return out;
+  }
+}
+function strToBytes(str) {
+  const out = new Uint8Array(str.length);
+  for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 0xFF;
+  return out;
+}
+
+// files: [{name, data:Uint8Array}] -> Uint8Array (zip, store method)
+function buildZip(files) {
+  const w = new ByteWriter();
+  const central = [];
+  const DOS_TIME = 0, DOS_DATE = 0x0021;
+  for (const f of files) {
+    const nameBytes = strToBytes(f.name);
+    const data = f.data;
+    const crc = crc32(data);
+    const offset = w.length;
+    w.pushU32(0x04034b50); w.pushU16(20); w.pushU16(0); w.pushU16(0);
+    w.pushU16(DOS_TIME); w.pushU16(DOS_DATE);
+    w.pushU32(crc); w.pushU32(data.length); w.pushU32(data.length);
+    w.pushU16(nameBytes.length); w.pushU16(0);
+    w.pushBytes(nameBytes); w.pushBytes(data);
+    central.push({ nameBytes, crc, size: data.length, offset });
+  }
+  const cdStart = w.length;
+  for (const c of central) {
+    w.pushU32(0x02014b50); w.pushU16(20); w.pushU16(20); w.pushU16(0); w.pushU16(0);
+    w.pushU16(DOS_TIME); w.pushU16(DOS_DATE);
+    w.pushU32(c.crc); w.pushU32(c.size); w.pushU32(c.size);
+    w.pushU16(c.nameBytes.length); w.pushU16(0); w.pushU16(0); w.pushU16(0); w.pushU16(0);
+    w.pushU32(0); w.pushU32(c.offset); w.pushBytes(c.nameBytes);
+  }
+  const cdSize = w.length - cdStart;
+  w.pushU32(0x06054b50); w.pushU16(0); w.pushU16(0);
+  w.pushU16(central.length); w.pushU16(central.length);
+  w.pushU32(cdSize); w.pushU32(cdStart); w.pushU16(0);
+  return w.toUint8Array();
+}
+
+// Classic variable-width LZW encoder for GIF image data (hash-table based).
+// Returns bytes already framed as GIF sub-blocks: [minCodeSize, len, ...bytes, ..., 0]
+function lzwEncodeBlocks(indices, minCodeSize) {
+  const EOF = -1, BITS = 12, HSIZE = 5003;
+  const masks = [0x0000, 0x0001, 0x0003, 0x0007, 0x000F, 0x001F, 0x003F, 0x007F,
+    0x00FF, 0x01FF, 0x03FF, 0x07FF, 0x0FFF, 0x1FFF, 0x3FFF, 0x7FFF, 0xFFFF];
+  const initCodeSize = Math.max(2, minCodeSize);
+  let curPixel = 0;
+  const accum = new Uint8Array(256);
+  let a_count = 0;
+  const htab = new Int32Array(HSIZE);
+  const codetab = new Int32Array(HSIZE);
+  const out = [];
+  let cur_accum = 0, cur_bits = 0;
+  let free_ent = 0, maxcode, clear_flg = false;
+  let g_init_bits, ClearCode, EOFCode, n_bits;
+
+  function nextPixel() { return curPixel >= indices.length ? EOF : (indices[curPixel++] & 0xff); }
+  function char_out(c) { accum[a_count++] = c; if (a_count >= 254) flush_char(); }
+  function flush_char() {
+    if (a_count > 0) { out.push(a_count); for (let i = 0; i < a_count; i++) out.push(accum[i]); a_count = 0; }
+  }
+  function cl_hash(hsize) { htab.fill(-1, 0, hsize); }
+  function MAXCODE(nb) { return (1 << nb) - 1; }
+  function cl_block() { cl_hash(HSIZE); free_ent = ClearCode + 2; clear_flg = true; output(ClearCode); }
+  function output(code) {
+    cur_accum &= masks[cur_bits];
+    if (cur_bits > 0) cur_accum |= (code << cur_bits); else cur_accum = code;
+    cur_bits += n_bits;
+    while (cur_bits >= 8) { char_out(cur_accum & 0xff); cur_accum >>= 8; cur_bits -= 8; }
+    if (free_ent > maxcode || clear_flg) {
+      if (clear_flg) { maxcode = MAXCODE(n_bits = g_init_bits); clear_flg = false; }
+      else { ++n_bits; maxcode = (n_bits === BITS) ? (1 << BITS) : MAXCODE(n_bits); }
+    }
+    if (code === EOFCode) {
+      while (cur_bits > 0) { char_out(cur_accum & 0xff); cur_accum >>= 8; cur_bits -= 8; }
+      flush_char();
+    }
+  }
+  function compress(init_bits) {
+    let fcode, c, i, ent, disp, hsize_reg, hshift;
+    g_init_bits = init_bits; clear_flg = false; n_bits = g_init_bits; maxcode = MAXCODE(n_bits);
+    ClearCode = 1 << (init_bits - 1); EOFCode = ClearCode + 1; free_ent = ClearCode + 2;
+    a_count = 0; ent = nextPixel();
+    hshift = 0;
+    for (fcode = HSIZE; fcode < 65536; fcode *= 2) ++hshift;
+    hshift = 8 - hshift;
+    hsize_reg = HSIZE;
+    cl_hash(hsize_reg);
+    output(ClearCode);
+    outer_loop:
+    while ((c = nextPixel()) !== EOF) {
+      fcode = (c << BITS) + ent;
+      i = (c << hshift) ^ ent;
+      if (htab[i] === fcode) { ent = codetab[i]; continue; }
+      else if (htab[i] >= 0) {
+        disp = hsize_reg - i; if (i === 0) disp = 1;
+        do { if ((i -= disp) < 0) i += hsize_reg; if (htab[i] === fcode) { ent = codetab[i]; continue outer_loop; } } while (htab[i] >= 0);
+      }
+      output(ent);
+      ent = c;
+      if (free_ent < (1 << BITS)) { codetab[i] = free_ent++; htab[i] = fcode; } else { cl_block(); }
+    }
+    output(ent);
+    output(EOFCode);
+  }
+  out.push(initCodeSize);
+  compress(initCodeSize + 1);
+  out.push(0);
+  return out;
+}
+
+// frames: [{width,height,data:Uint8ClampedArray RGBA}], delays: [centiseconds,...], loop: 0=infinite
+function encodeGIF(frames, delays, loop) {
+  if (loop === undefined) loop = 0;
+  const W = frames[0].width, H = frames[0].height;
+  let hasTransparency = false;
+  const colorIndex = new Map();
+  const colorsArr = [];
+  function scanColors(mask) {
+    colorIndex.clear(); colorsArr.length = 0; hasTransparency = false;
+    for (const fr of frames) {
+      const d = fr.data;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 128) { hasTransparency = true; continue; }
+        const r = d[i] & mask, g = d[i + 1] & mask, b = d[i + 2] & mask;
+        const key = (r << 16) | (g << 8) | b;
+        if (!colorIndex.has(key)) { colorIndex.set(key, colorsArr.length); colorsArr.push([r, g, b]); }
+      }
+    }
+    return colorsArr.length + (hasTransparency ? 1 : 0);
+  }
+  let mask = 0xFF;
+  let total = scanColors(mask);
+  const masks2 = [0xFE, 0xFC, 0xF8, 0xF0, 0xE0, 0xC0];
+  let mi = 0;
+  while (total > 256 && mi < masks2.length) { mask = masks2[mi++]; total = scanColors(mask); }
+
+  const transparentIndex = hasTransparency ? colorsArr.length : -1;
+  const paletteEntries = hasTransparency ? colorsArr.length + 1 : colorsArr.length;
+  const N = Math.max(2, Math.ceil(Math.log2(Math.max(paletteEntries, 2))));
+  const paletteSize = 1 << N;
+
+  const gct = new Uint8Array(paletteSize * 3);
+  for (let i = 0; i < colorsArr.length; i++) { gct[i * 3] = colorsArr[i][0]; gct[i * 3 + 1] = colorsArr[i][1]; gct[i * 3 + 2] = colorsArr[i][2]; }
+
+  function colorToIndex(r, g, b, a) {
+    if (a < 128) return transparentIndex >= 0 ? transparentIndex : 0;
+    const key = ((r & mask) << 16) | ((g & mask) << 8) | (b & mask);
+    const idx = colorIndex.get(key);
+    return idx === undefined ? 0 : idx;
+  }
+
+  const w = new ByteWriter();
+  w.pushBytes(strToBytes('GIF89a'));
+  w.pushU16(W); w.pushU16(H);
+  w.pushU8(0x80 | ((N - 1) << 4) | (N - 1));
+  w.pushU8(transparentIndex >= 0 ? transparentIndex : 0);
+  w.pushU8(0);
+  w.pushBytes(gct);
+
+  w.pushU8(0x21); w.pushU8(0xFF); w.pushU8(0x0B);
+  w.pushBytes(strToBytes('NETSCAPE2.0'));
+  w.pushU8(0x03); w.pushU8(0x01); w.pushU16(loop); w.pushU8(0x00);
+
+  for (let f = 0; f < frames.length; f++) {
+    const fr = frames[f];
+    const delay = delays[f] !== undefined ? delays[f] : 10;
+    w.pushU8(0x21); w.pushU8(0xF9); w.pushU8(0x04);
+    const gcePacked = (transparentIndex >= 0 ? 0x01 : 0x00) | (0x01 << 2);
+    w.pushU8(gcePacked); w.pushU16(delay); w.pushU8(transparentIndex >= 0 ? transparentIndex : 0); w.pushU8(0x00);
+    w.pushU8(0x2C); w.pushU16(0); w.pushU16(0); w.pushU16(fr.width); w.pushU16(fr.height); w.pushU8(0x00);
+    const indices = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let r = 0, g = 0, b = 0, a = 0;
+      if (x < fr.width && y < fr.height) {
+        const di = (y * fr.width + x) * 4;
+        r = fr.data[di]; g = fr.data[di + 1]; b = fr.data[di + 2]; a = fr.data[di + 3];
+      }
+      indices[y * W + x] = colorToIndex(r, g, b, a);
+    }
+    const framedBlocks = lzwEncodeBlocks(indices, N);
+    w.pushBytes(Uint8Array.from(framedBlocks));
+  }
+  w.pushU8(0x3B);
+  return w.toUint8Array();
+}
+
+/* =========================================================================
+   APP STATE
+   ========================================================================= */
+
+const TOOLS = [
+  { id: 'pencil', label: 'Ceruzka', icon: iconPencil },
+  { id: 'fill', label: 'Vyplniť', icon: iconFill },
+  { id: 'line', label: 'Čiara', icon: iconLine },
+  { id: 'rect', label: 'Obdĺžnik', icon: iconRect },
+  { id: 'circle', label: 'Kruh', icon: iconCircle },
+  { id: 'eyedropper', label: 'Kvapkadlo', icon: iconEyedropper },
+];
+
+const PRESETS = {
+  '16x16': [16, 16], '32x32': [32, 32], '64x64': [64, 64], '24x36': [24, 36], '128x128': [128, 128],
+};
+
+const state = {
+  width: 32,
+  height: 32,
+  pixels: null, // Uint8ClampedArray RGBA
+  undoStack: [],
+  redoStack: [],
+  tool: 'pencil',
+  toolBeforeEyedropper: 'pencil',
+  color: { r: 0x3d, g: 0x8b, b: 0xfd },
+  alpha: 255,
+  zoom: 16,
+  showGrid: true,
+  dragging: false,
+  dragStart: null,
+  frames: [], // {width,height,data}
+  previewFrameIndex: 0,
+  isPlaying: false,
+  speedFps: 4,
+  playTimerHandle: null,
+  playElapsed: 0,
+  trace: {
+    img: null, naturalW: 0, naturalH: 0,
+    visible: true, opacity: 0.5, scale: 1,
+    offsetX: 0, offsetY: 0,
+    moveMode: false,
+  },
+};
+
+function blankPixels(w, h) { return new Uint8ClampedArray(w * h * 4); }
+
+state.pixels = blankPixels(state.width, state.height);
+
+/* =========================================================================
+   DOM REFS
+   ========================================================================= */
+
+const $ = (id) => document.getElementById(id);
+const checkerCanvas = $('checkerCanvas');
+const traceCanvas = $('traceCanvas');
+const pixelCanvas = $('pixelCanvas');
+const canvasStack = $('canvasStack');
+const toolGrid = $('toolGrid');
+const framesRow = $('framesRow');
+const framesEmptyMsg = $('framesEmptyMsg');
+const framesCountLabel = $('framesCountLabel');
+const animPreviewSection = $('animPreviewSection');
+const animPreviewCanvas = $('animPreviewCanvas');
+const toastEl = $('toast');
+
+let toastTimer = null;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+}
+
+/* =========================================================================
+   ICONS (tiny inline SVGs)
+   ========================================================================= */
+
+function iconPencil() { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>'; }
+function iconFill() { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2a2 2 0 0 0 2.8 0L19 11Z"/><path d="m5 2 5 5"/><path d="M2 16h20"/><path d="M20 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg>'; }
+function iconLine() { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="19" x2="19" y2="5"/></svg>'; }
+function iconRect() { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="14" rx="1"/></svg>'; }
+function iconCircle() { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>'; }
+function iconEyedropper() { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 22 1-4 9.5-9.5"/><path d="M13.5 7.5 17 4a2.12 2.12 0 0 1 3 3l-3.5 3.5"/><path d="m9.5 12.5 4-4"/><path d="M3 21l4 1-1-4"/></svg>'; }
+function iconEye() { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>'; }
+function iconEyeOff() { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61C3.06 8.9 2 12 2 12s3.5 7 10 7a9.26 9.26 0 0 0 5.39-1.61"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><line x1="2" y1="2" x2="22" y2="22"/></svg>'; }
+
+/* =========================================================================
+   RENDERING
+   ========================================================================= */
+
+function sizeCanvases() {
+  const w = state.width * state.zoom, h = state.height * state.zoom;
+  for (const c of [checkerCanvas, traceCanvas, pixelCanvas]) { c.width = w; c.height = h; }
+  canvasStack.style.width = w + 'px';
+  canvasStack.style.height = h + 'px';
+}
+
+function drawChecker() {
+  const ctx = checkerCanvas.getContext('2d');
+  ctx.clearRect(0, 0, checkerCanvas.width, checkerCanvas.height);
+  const z = state.zoom;
+  const colorA = '#3d3f47', colorB = '#313339';
+  for (let y = 0; y < state.height; y++) {
+    for (let x = 0; x < state.width; x++) {
+      ctx.fillStyle = ((x + y) % 2 === 0) ? colorA : colorB;
+      ctx.fillRect(x * z, y * z, z, z);
+    }
+  }
+}
+
+function drawTrace() {
+  const ctx = traceCanvas.getContext('2d');
+  ctx.clearRect(0, 0, traceCanvas.width, traceCanvas.height);
+  const t = state.trace;
+  if (!t.img || !t.visible) return;
+  const z = state.zoom;
+  const destW = t.naturalW * t.scale * z;
+  const destH = t.naturalH * t.scale * z;
+  ctx.save();
+  ctx.globalAlpha = t.opacity;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(t.img, t.offsetX * z, t.offsetY * z, destW, destH);
+  ctx.restore();
+}
+
+const offscreen = document.createElement('canvas');
+
+function renderPixelLayer(data, w, h) {
+  offscreen.width = w; offscreen.height = h;
+  const octx = offscreen.getContext('2d');
+  octx.putImageData(new ImageData(new Uint8ClampedArray(data), w, h), 0, 0);
+
+  const ctx = pixelCanvas.getContext('2d');
+  ctx.clearRect(0, 0, pixelCanvas.width, pixelCanvas.height);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(offscreen, 0, 0, w, h, 0, 0, w * state.zoom, h * state.zoom);
+
+  if (state.showGrid) {
+    const z = state.zoom;
+    ctx.strokeStyle = 'rgba(150,150,150,0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0; x <= w; x++) { ctx.moveTo(x * z + 0.5, 0); ctx.lineTo(x * z + 0.5, h * z); }
+    for (let y = 0; y <= h; y++) { ctx.moveTo(0, y * z + 0.5); ctx.lineTo(w * z, y * z + 0.5); }
+    ctx.stroke();
+  }
+}
+
+function renderAll() {
+  sizeCanvases();
+  drawChecker();
+  drawTrace();
+  renderPixelLayer(state.pixels, state.width, state.height);
+}
+
+function renderPixelsOnly() { renderPixelLayer(state.pixels, state.width, state.height); }
+
+/* =========================================================================
+   PIXEL HELPERS
+   ========================================================================= */
+
+function getPixel(data, w, x, y) {
+  const i = (y * w + x) * 4;
+  return [data[i], data[i + 1], data[i + 2], data[i + 3]];
+}
+function setPixel(data, w, h, x, y, r, g, b, a) {
+  if (x < 0 || x >= w || y < 0 || y >= h) return;
+  const i = (y * w + x) * 4;
+  data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = a;
+}
+function samePixel(data, w, x, y, r, g, b, a) {
+  const i = (y * w + x) * 4;
+  return data[i] === r && data[i + 1] === g && data[i + 2] === b && data[i + 3] === a;
+}
+
+function currentRGBA() { return [state.color.r, state.color.g, state.color.b, state.alpha]; }
+
+function drawLine(data, w, h, x0, y0, x1, y1, rgba) {
+  let dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+  let sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  let err = dx - dy;
+  while (true) {
+    setPixel(data, w, h, x0, y0, rgba[0], rgba[1], rgba[2], rgba[3]);
+    if (x0 === x1 && y0 === y1) break;
+    const e2 = 2 * err;
+    if (e2 > -dy) { err -= dy; x0 += sx; }
+    if (e2 < dx) { err += dx; y0 += sy; }
+  }
+}
+
+function drawRectOutline(data, w, h, x0, y0, x1, y1, rgba) {
+  const minX = Math.min(x0, x1), maxX = Math.max(x0, x1);
+  const minY = Math.min(y0, y1), maxY = Math.max(y0, y1);
+  for (let x = minX; x <= maxX; x++) {
+    setPixel(data, w, h, x, minY, rgba[0], rgba[1], rgba[2], rgba[3]);
+    setPixel(data, w, h, x, maxY, rgba[0], rgba[1], rgba[2], rgba[3]);
+  }
+  for (let y = minY; y <= maxY; y++) {
+    setPixel(data, w, h, minX, y, rgba[0], rgba[1], rgba[2], rgba[3]);
+    setPixel(data, w, h, maxX, y, rgba[0], rgba[1], rgba[2], rgba[3]);
+  }
+}
+
+function drawEllipse(data, w, h, x0, y0, x1, y1, rgba) {
+  const minX = Math.min(x0, x1), maxX = Math.max(x0, x1);
+  const minY = Math.min(y0, y1), maxY = Math.max(y0, y1);
+  const width = maxX - minX, height = maxY - minY;
+  if (width === 0) { for (let y = minY; y <= maxY; y++) setPixel(data, w, h, minX, y, rgba[0], rgba[1], rgba[2], rgba[3]); return; }
+  if (height === 0) { for (let x = minX; x <= maxX; x++) setPixel(data, w, h, x, minY, rgba[0], rgba[1], rgba[2], rgba[3]); return; }
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  const rx = width / 2, ry = height / 2;
+  const steps = Math.max(width, height) * 8;
+  for (let i = 0; i <= steps; i++) {
+    const angle = 2 * Math.PI * i / steps;
+    const x = Math.round(cx + rx * Math.cos(angle));
+    const y = Math.round(cy + ry * Math.sin(angle));
+    setPixel(data, w, h, x, y, rgba[0], rgba[1], rgba[2], rgba[3]);
+  }
+}
+
+function floodFill(data, w, h, startX, startY, rgba) {
+  const target = getPixel(data, w, startX, startY);
+  if (target[0] === rgba[0] && target[1] === rgba[1] && target[2] === rgba[2] && target[3] === rgba[3]) return;
+  const stack = [[startX, startY]];
+  while (stack.length) {
+    const [x, y] = stack.pop();
+    if (x < 0 || x >= w || y < 0 || y >= h) continue;
+    if (samePixel(data, w, x, y, target[0], target[1], target[2], target[3])) {
+      setPixel(data, w, h, x, y, rgba[0], rgba[1], rgba[2], rgba[3]);
+      stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+    }
+  }
+}
+
+/* =========================================================================
+   UNDO / REDO
+   ========================================================================= */
+
+function saveUndo() {
+  state.undoStack.push(state.pixels.slice());
+  if (state.undoStack.length > 20) state.undoStack.shift();
+  state.redoStack.length = 0;
+  updateUndoRedoButtons();
+}
+function undo() {
+  if (state.undoStack.length <= 1) return;
+  state.redoStack.push(state.undoStack.pop());
+  state.pixels = state.undoStack[state.undoStack.length - 1].slice();
+  renderPixelsOnly();
+  updateUndoRedoButtons();
+}
+function redo() {
+  if (!state.redoStack.length) return;
+  const next = state.redoStack.pop();
+  state.undoStack.push(next);
+  state.pixels = next.slice();
+  renderPixelsOnly();
+  updateUndoRedoButtons();
+}
+function updateUndoRedoButtons() {
+  $('undoBtn').disabled = state.undoStack.length <= 1;
+  $('redoBtn').disabled = state.redoStack.length === 0;
+}
+
+/* =========================================================================
+   TOOLBAR: tools
+   ========================================================================= */
+
+function buildToolGrid() {
+  toolGrid.innerHTML = '';
+  for (const t of TOOLS) {
+    const btn = document.createElement('button');
+    btn.className = 'tool-btn' + (t.id === state.tool ? ' toggled' : '');
+    btn.dataset.tool = t.id;
+    btn.innerHTML = t.icon() + '<span>' + t.label + '</span>';
+    btn.addEventListener('click', () => {
+      if (t.id === 'eyedropper' && state.tool !== 'eyedropper') state.toolBeforeEyedropper = state.tool;
+      state.tool = t.id;
+      buildToolGrid();
+    });
+    toolGrid.appendChild(btn);
+  }
+}
+
+/* =========================================================================
+   COLOR
+   ========================================================================= */
+
+function hexToRgb(hex) {
+  const v = parseInt(hex.slice(1), 16);
+  return { r: (v >> 16) & 255, g: (v >> 8) & 255, b: v & 255 };
+}
+function rgbToHex(r, g, b) { return '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join(''); }
+
+function updateSwatch() {
+  const sw = $('swatchColor');
+  sw.style.width = '100%'; sw.style.height = '100%';
+  sw.style.background = `rgba(${state.color.r},${state.color.g},${state.color.b},${state.alpha / 255})`;
+}
+
+function pickColorAt(x, y) {
+  const [r, g, b, a] = getPixel(state.pixels, state.width, x, y);
+  state.color = { r, g, b };
+  state.alpha = a;
+  $('colorPicker').value = rgbToHex(r, g, b);
+  const alphaPct = Math.round(a / 255 * 100);
+  $('alphaRange').value = alphaPct;
+  $('alphaVal').textContent = alphaPct + '%';
+  updateSwatch();
+}
+
+/* =========================================================================
+   ZOOM / GRID
+   ========================================================================= */
+
+function setZoom(z) {
+  state.zoom = Math.max(4, Math.min(40, z));
+  $('zoomRange').value = state.zoom;
+  $('zoomVal').textContent = state.zoom + '×';
+  renderAll();
+}
+
+/* =========================================================================
+   CANVAS SIZE
+   ========================================================================= */
+
+function hasUnsavedWork() {
+  if (state.frames.length > 0) return true;
+  if (state.pixels.some(v => v !== 0)) return true;
+  return false;
+}
+
+function resizeCanvas(w, h) {
+  w = Math.max(1, Math.min(256, w | 0));
+  h = Math.max(1, Math.min(256, h | 0));
+  state.width = w; state.height = h;
+  $('customW').value = w; $('customH').value = h;
+  state.pixels = blankPixels(w, h);
+  state.frames = [];
+  state.previewFrameIndex = 0;
+  stopPreview();
+  state.undoStack = [];
+  state.redoStack = [];
+  saveUndo();
+  fitTraceToCanvas();
+  renderFramesStrip();
+  updateExportButtons();
+  renderAll();
+}
+
+/* =========================================================================
+   DRAWING GESTURE
+   ========================================================================= */
+
+let gestureActive = false;
+let gestureIsFirstMove = false;
+let lastCell = null;
+
+function canvasEventToCell(evt) {
+  const rect = pixelCanvas.getBoundingClientRect();
+  const px = evt.clientX - rect.left, py = evt.clientY - rect.top;
+  const x = Math.floor(px / state.zoom), y = Math.floor(py / state.zoom);
+  if (x < 0 || x >= state.width || y < 0 || y >= state.height) return null;
+  return { x, y };
+}
+
+function onPointerDown(evt) {
+  if (state.trace.moveMode && state.trace.img) {
+    state.trace._dragStartClient = { x: evt.clientX, y: evt.clientY };
+    state.trace._dragStartOffset = { x: state.trace.offsetX, y: state.trace.offsetY };
+    state.trace._dragging = true;
+    window.addEventListener('pointermove', onTraceDragMove);
+    window.addEventListener('pointerup', onTraceDragUp);
+    return;
+  }
+  const cell = canvasEventToCell(evt);
+  if (!cell) return;
+
+  if (state.tool === 'eyedropper') {
+    pickColorAt(cell.x, cell.y);
+    state.tool = state.toolBeforeEyedropper || 'pencil';
+    buildToolGrid();
+    return;
+  }
+
+  gestureActive = true;
+  gestureIsFirstMove = true;
+  lastCell = cell;
+  const rgba = currentRGBA();
+
+  if (state.tool === 'pencil') {
+    setPixel(state.pixels, state.width, state.height, cell.x, cell.y, rgba[0], rgba[1], rgba[2], rgba[3]);
+    renderPixelsOnly();
+  } else if (state.tool === 'fill') {
+    floodFill(state.pixels, state.width, state.height, cell.x, cell.y, rgba);
+    renderPixelsOnly();
+  } else if (state.tool === 'line' || state.tool === 'rect' || state.tool === 'circle') {
+    state.dragStart = cell;
+    renderShapePreview(cell, cell);
+  }
+  window.addEventListener('pointermove', onPointerMove);
+  window.addEventListener('pointerup', onPointerUp);
+}
+
+function onPointerMove(evt) {
+  if (!gestureActive) return;
+  const cell = canvasEventToCell(evt);
+  const rgba = currentRGBA();
+  if (state.tool === 'pencil') {
+    if (cell && (!lastCell || cell.x !== lastCell.x || cell.y !== lastCell.y)) {
+      setPixel(state.pixels, state.width, state.height, cell.x, cell.y, rgba[0], rgba[1], rgba[2], rgba[3]);
+      lastCell = cell;
+      renderPixelsOnly();
+    }
+  } else if (state.tool === 'line' || state.tool === 'rect' || state.tool === 'circle') {
+    if (cell) renderShapePreview(state.dragStart, cell);
+  }
+}
+
+function onPointerUp(evt) {
+  if (!gestureActive) return;
+  gestureActive = false;
+  window.removeEventListener('pointermove', onPointerMove);
+  window.removeEventListener('pointerup', onPointerUp);
+
+  if (state.tool === 'line' || state.tool === 'rect' || state.tool === 'circle') {
+    const cell = canvasEventToCell(evt) || lastCell;
+    if (state.dragStart && cell) {
+      const rgba = currentRGBA();
+      if (state.tool === 'line') drawLine(state.pixels, state.width, state.height, state.dragStart.x, state.dragStart.y, cell.x, cell.y, rgba);
+      else if (state.tool === 'rect') drawRectOutline(state.pixels, state.width, state.height, state.dragStart.x, state.dragStart.y, cell.x, cell.y, rgba);
+      else drawEllipse(state.pixels, state.width, state.height, state.dragStart.x, state.dragStart.y, cell.x, cell.y, rgba);
+    }
+    state.dragStart = null;
+    renderPixelsOnly();
+  }
+  saveUndo();
+}
+
+function renderShapePreview(start, end) {
+  const temp = state.pixels.slice();
+  const rgba = currentRGBA();
+  if (state.tool === 'line') drawLine(temp, state.width, state.height, start.x, start.y, end.x, end.y, rgba);
+  else if (state.tool === 'rect') drawRectOutline(temp, state.width, state.height, start.x, start.y, end.x, end.y, rgba);
+  else if (state.tool === 'circle') drawEllipse(temp, state.width, state.height, start.x, start.y, end.x, end.y, rgba);
+  renderPixelLayer(temp, state.width, state.height);
+}
+
+/* ---- trace image drag (move mode) ---- */
+function onTraceDragMove(evt) {
+  const t = state.trace;
+  if (!t._dragging) return;
+  const dx = (evt.clientX - t._dragStartClient.x) / state.zoom;
+  const dy = (evt.clientY - t._dragStartClient.y) / state.zoom;
+  t.offsetX = t._dragStartOffset.x + dx;
+  t.offsetY = t._dragStartOffset.y + dy;
+  drawTrace();
+}
+function onTraceDragUp() {
+  state.trace._dragging = false;
+  window.removeEventListener('pointermove', onTraceDragMove);
+  window.removeEventListener('pointerup', onTraceDragUp);
+}
+
+pixelCanvas.addEventListener('pointerdown', onPointerDown);
+
+/* =========================================================================
+   FRAMES
+   ========================================================================= */
+
+function renderFramesStrip() {
+  framesCountLabel.textContent = `SNÍMKY (${state.frames.length})`;
+  framesRow.innerHTML = '';
+  if (state.frames.length === 0) {
+    framesEmptyMsg.classList.remove('hidden');
+    framesRow.appendChild(framesEmptyMsg);
+    animPreviewSection.classList.add('hidden');
+    stopPreview();
+    updateExportButtons();
+    return;
+  }
+  framesEmptyMsg.classList.add('hidden');
+  animPreviewSection.classList.remove('hidden');
+
+  state.frames.forEach((frame, index) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'frame-thumb-wrap';
+
+    const canvas = document.createElement('canvas');
+    canvas.className = 'frame-thumb' + (index === state.previewFrameIndex ? ' selected' : '');
+    canvas.width = 48; canvas.height = 48;
+    drawThumbnail(canvas, frame, 48);
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'frame-del';
+    delBtn.textContent = '×';
+    delBtn.title = 'Odstrániť snímok';
+    delBtn.addEventListener('click', (e) => { e.stopPropagation(); deleteFrame(index); });
+
+    const idxLabel = document.createElement('div');
+    idxLabel.className = 'frame-idx';
+    idxLabel.textContent = String(index + 1);
+
+    wrap.addEventListener('click', () => { loadFrameIntoCanvas(frame); state.previewFrameIndex = index; renderFramesStrip(); });
+
+    wrap.appendChild(canvas);
+    wrap.appendChild(delBtn);
+    wrap.appendChild(idxLabel);
+    framesRow.appendChild(wrap);
+  });
+
+  updateExportButtons();
+  renderAnimPreview();
+}
+
+function drawThumbnail(canvas, frame, size) {
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, size, size);
+  offscreen.width = frame.width; offscreen.height = frame.height;
+  const octx = offscreen.getContext('2d');
+  octx.putImageData(new ImageData(new Uint8ClampedArray(frame.data), frame.width, frame.height), 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(offscreen, 0, 0, frame.width, frame.height, 0, 0, size, size);
+}
+
+function addCurrentFrame() {
+  state.frames.push({ width: state.width, height: state.height, data: state.pixels.slice() });
+  state.previewFrameIndex = state.frames.length - 1;
+  state.pixels = blankPixels(state.width, state.height);
+  state.undoStack = [];
+  state.redoStack = [];
+  saveUndo();
+  renderPixelsOnly();
+  renderFramesStrip();
+}
+
+function deleteFrame(index) {
+  state.frames.splice(index, 1);
+  if (state.frames.length === 0) { state.previewFrameIndex = 0; stopPreview(); }
+  else state.previewFrameIndex = Math.min(state.previewFrameIndex, state.frames.length - 1);
+  renderFramesStrip();
+}
+
+function loadFrameIntoCanvas(frame) {
+  state.width = frame.width; state.height = frame.height;
+  state.pixels = frame.data.slice();
+  $('customW').value = state.width; $('customH').value = state.height;
+  state.undoStack = []; state.redoStack = [];
+  saveUndo();
+  fitTraceToCanvas();
+  renderAll();
+}
+
+function renderAnimPreview() {
+  if (!state.frames.length) return;
+  const idx = Math.min(state.previewFrameIndex, state.frames.length - 1);
+  drawThumbnail(animPreviewCanvas, state.frames[idx], 64);
+}
+
+function stopPreview() {
+  state.isPlaying = false;
+  if (state.playTimerHandle) { clearInterval(state.playTimerHandle); state.playTimerHandle = null; }
+  $('playBtn').textContent = '▶ Prehrať';
+}
+function togglePreview() {
+  if (!state.frames.length) return;
+  state.isPlaying = !state.isPlaying;
+  $('playBtn').textContent = state.isPlaying ? '■ Zastaviť' : '▶ Prehrať';
+  if (state.isPlaying) {
+    state.playElapsed = 0;
+    state.playTimerHandle = setInterval(() => {
+      state.playElapsed += 0.05;
+      const frameDuration = 1 / Math.max(state.speedFps, 0.1);
+      if (state.playElapsed >= frameDuration) {
+        state.playElapsed = 0;
+        state.previewFrameIndex = (state.previewFrameIndex + 1) % state.frames.length;
+        renderAnimPreview();
+        [...framesRow.querySelectorAll('.frame-thumb')].forEach((c, i) => c.classList.toggle('selected', i === state.previewFrameIndex));
+      }
+    }, 50);
+  } else if (state.playTimerHandle) {
+    clearInterval(state.playTimerHandle); state.playTimerHandle = null;
+  }
+}
+
+/* =========================================================================
+   TRACE IMAGE
+   ========================================================================= */
+
+function fitTraceToCanvas() {
+  const t = state.trace;
+  if (!t.img) return;
+  const fitScale = Math.min(state.width / t.naturalW, state.height / t.naturalH, 1) || 1;
+  t.scale = fitScale;
+  t.offsetX = (state.width - t.naturalW * fitScale) / 2;
+  t.offsetY = (state.height - t.naturalH * fitScale) / 2;
+  $('traceScaleRange').value = 100;
+  $('traceScaleVal').textContent = '100%';
+}
+
+function loadTraceImage(file) {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    state.trace.img = img;
+    state.trace.naturalW = img.naturalWidth;
+    state.trace.naturalH = img.naturalHeight;
+    state.trace.visible = true;
+    state.trace.opacity = 0.5;
+    fitTraceToCanvas();
+    state.trace.moveMode = false;
+
+    $('traceThumb').src = url;
+    $('traceControls').classList.remove('hidden');
+    state.trace.visible = true;
+    updateTraceVisibleBtn();
+    $('traceOpacityRange').value = 50;
+    $('traceOpacityVal').textContent = '50%';
+    $('traceScaleRange').value = 100;
+    $('traceScaleVal').textContent = '100%';
+    $('traceMoveBtn').classList.remove('toggled');
+    pixelCanvas.classList.remove('move-mode');
+    drawTrace();
+  };
+  img.src = url;
+}
+
+function removeTraceImage() {
+  state.trace.img = null;
+  state.trace.moveMode = false;
+  pixelCanvas.classList.remove('move-mode');
+  $('traceControls').classList.add('hidden');
+  $('traceFileInput').value = '';
+  drawTrace();
+}
+
+/* =========================================================================
+   EXPORT
+   ========================================================================= */
+
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function frameToPngBlob(frame) {
+  return new Promise((resolve) => {
+    const c = document.createElement('canvas');
+    c.width = frame.width; c.height = frame.height;
+    const ctx = c.getContext('2d');
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(frame.data), frame.width, frame.height), 0, 0);
+    c.toBlob((blob) => resolve(blob), 'image/png');
+  });
+}
+
+async function exportSinglePng() {
+  const blob = await frameToPngBlob({ width: state.width, height: state.height, data: state.pixels });
+  triggerDownload(blob, 'pixel_art.png');
+}
+
+async function exportPngSequence() {
+  if (!state.frames.length) return;
+  const files = [];
+  for (let i = 0; i < state.frames.length; i++) {
+    const blob = await frameToPngBlob(state.frames[i]);
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    files.push({ name: `frame_${String(i + 1).padStart(3, '0')}.png`, data: buf });
+  }
+  const zipBytes = buildZip(files);
+  triggerDownload(new Blob([zipBytes], { type: 'application/zip' }), 'pixel_frames.zip');
+}
+
+function exportGif() {
+  if (!state.frames.length) return;
+  const delayCenti = Math.max(2, Math.round(100 / state.speedFps));
+  const delays = state.frames.map(() => delayCenti);
+  const gifBytes = encodeGIF(state.frames, delays, 0);
+  triggerDownload(new Blob([gifBytes], { type: 'image/gif' }), 'pixel_animation.gif');
+}
+
+function updateExportButtons() {
+  const has = state.frames.length > 0;
+  $('exportZipBtn').disabled = !has;
+  $('exportGifBtn').disabled = !has;
+}
+
+/* =========================================================================
+   WIRING
+   ========================================================================= */
+
+buildToolGrid();
+updateSwatch();
+
+$('colorPickerBtn').addEventListener('click', () => $('colorPicker').click());
+$('colorPicker').addEventListener('input', (e) => {
+  const { r, g, b } = hexToRgb(e.target.value);
+  state.color = { r, g, b };
+  updateSwatch();
+});
+
+$('alphaRange').addEventListener('input', (e) => {
+  state.alpha = Math.round(e.target.value / 100 * 255);
+  $('alphaVal').textContent = e.target.value + '%';
+  updateSwatch();
+});
+
+$('zoomRange').addEventListener('input', (e) => setZoom(parseInt(e.target.value, 10)));
+$('zoomMinus').addEventListener('click', () => setZoom(state.zoom - 2));
+$('zoomPlus').addEventListener('click', () => setZoom(state.zoom + 2));
+
+$('gridBtn').addEventListener('click', () => {
+  state.showGrid = !state.showGrid;
+  $('gridBtn').classList.toggle('toggled', state.showGrid);
+  renderPixelsOnly();
+});
+
+$('undoBtn').addEventListener('click', undo);
+$('redoBtn').addEventListener('click', redo);
+
+$('clearBtn').addEventListener('click', () => {
+  state.pixels = blankPixels(state.width, state.height);
+  renderPixelsOnly();
+  saveUndo();
+});
+
+$('presetSelect').addEventListener('change', (e) => {
+  const val = e.target.value;
+  if (!val) return;
+  const [w, h] = PRESETS[val];
+  if (hasUnsavedWork() && !confirm('Zmena veľkosti plátna vymaže aktuálnu kresbu aj snímky animácie. Pokračovať?')) {
+    e.target.value = '';
+    return;
+  }
+  $('customW').value = w; $('customH').value = h;
+  resizeCanvas(w, h);
+});
+
+$('applySizeBtn').addEventListener('click', () => {
+  const wParsed = parseInt($('customW').value, 10);
+  const hParsed = parseInt($('customH').value, 10);
+  const w = Number.isNaN(wParsed) ? state.width : wParsed;
+  const h = Number.isNaN(hParsed) ? state.height : hParsed;
+  if (w === state.width && h === state.height) return;
+  if (hasUnsavedWork() && !confirm('Zmena veľkosti plátna vymaže aktuálnu kresbu aj snímky animácie. Pokračovať?')) return;
+  resizeCanvas(w, h);
+});
+
+$('addFrameBtn').addEventListener('click', addCurrentFrame);
+$('playBtn').addEventListener('click', togglePreview);
+$('speedRange').addEventListener('input', (e) => {
+  state.speedFps = parseInt(e.target.value, 10);
+  $('speedVal').textContent = state.speedFps;
+});
+
+$('exportPngBtn').addEventListener('click', exportSinglePng);
+$('exportZipBtn').addEventListener('click', exportPngSequence);
+$('exportGifBtn').addEventListener('click', exportGif);
+
+$('traceUploadBtn').addEventListener('click', () => $('traceFileInput').click());
+$('traceFileInput').addEventListener('change', (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (file) loadTraceImage(file);
+});
+function updateTraceVisibleBtn() {
+  const btn = $('traceVisibleBtn');
+  btn.innerHTML = state.trace.visible ? iconEye() : iconEyeOff();
+  btn.classList.toggle('toggled', state.trace.visible);
+  btn.title = state.trace.visible ? 'Viditeľný (klikni na skrytie)' : 'Skrytý (klikni na zobrazenie)';
+}
+
+$('traceVisibleBtn').addEventListener('click', () => {
+  state.trace.visible = !state.trace.visible;
+  updateTraceVisibleBtn();
+  drawTrace();
+});
+$('traceOpacityRange').addEventListener('input', (e) => {
+  state.trace.opacity = e.target.value / 100;
+  $('traceOpacityVal').textContent = e.target.value + '%';
+  drawTrace();
+});
+$('traceScaleRange').addEventListener('input', (e) => {
+  const pct = parseInt(e.target.value, 10);
+  const baseScale = Math.min(state.width / state.trace.naturalW, state.height / state.trace.naturalH, 1) || 1;
+  state.trace.scale = baseScale * (pct / 100);
+  $('traceScaleVal').textContent = pct + '%';
+  drawTrace();
+});
+$('traceMoveBtn').addEventListener('click', () => {
+  state.trace.moveMode = !state.trace.moveMode;
+  $('traceMoveBtn').classList.toggle('toggled', state.trace.moveMode);
+  pixelCanvas.classList.toggle('move-mode', state.trace.moveMode);
+});
+$('traceRemoveBtn').addEventListener('click', () => {
+  if (confirm('Odstrániť referenčný obrázok?')) removeTraceImage();
+});
+
+window.addEventListener('keydown', (e) => {
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+  else if (mod && ((e.key.toLowerCase() === 'z' && e.shiftKey) || e.key.toLowerCase() === 'y')) { e.preventDefault(); redo(); }
+});
+
+/* =========================================================================
+   INIT
+   ========================================================================= */
+
+saveUndo();
+renderAll();
+renderFramesStrip();
+updateUndoRedoButtons();
+updateExportButtons();
+</script>
+</body>
+</html>
