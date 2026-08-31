@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Text Prediction Demo</title>
+<style>
+  body {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #111;
+    color: #eee;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 32px;
+    line-height: 1.5;
+  }
+  h1 { margin-top: 0; }
+  h2 { margin-bottom: 8px; font-size: 1.1rem; }
+  textarea, input, button {
+    font: inherit;
+    box-sizing: border-box;
+  }
+  textarea, input {
+    width: 100%;
+    background: #1c1c1c;
+    color: #eee;
+    border: 1px solid #444;
+    border-radius: 6px;
+    padding: 10px;
+  }
+  textarea { min-height: 180px; resize: vertical; }
+  input { margin: 6px 0 10px; }
+  button {
+    background: #eee;
+    color: #111;
+    border: 0;
+    border-radius: 6px;
+    padding: 9px 16px;
+    cursor: pointer;
+    margin-right: 6px;
+  }
+  button:hover { background: #ccc; }
+  .section {
+    border: 1px solid #333;
+    border-radius: 8px;
+    padding: 18px;
+    margin: 18px 0;
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .stat {
+    background: #1b1b1b;
+    border-radius: 6px;
+    padding: 10px;
+  }
+  .stat b { display: block; font-size: 1.25rem; }
+  .hint { color: #999; font-size: .9rem; }
+  #result {
+    background: #1b1b1b;
+    border-radius: 6px;
+    padding: 14px;
+    min-height: 70px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  code {
+    background: #222;
+    padding: 2px 5px;
+    border-radius: 4px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 12px;
+    font-size: .92rem;
+  }
+  th, td {
+    text-align: left;
+    padding: 6px 8px;
+    border-bottom: 1px solid #333;
+  }
+  th {
+    color: #999;
+    font-weight: 600;
+  }
+  td.mono, th.mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .bar-cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .bar-track {
+    flex: 1;
+    background: #222;
+    border-radius: 3px;
+    height: 8px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    background: #eee;
+    height: 100%;
+  }
+</style>
+</head>
+<body>
+
+<h1>Jednoduchá predikcia textu</h1>
+<p class="hint">
+  Malý experiment: z textu vytvoríme tabuľku frekvencií a podľa nej hádame ďalší znak.
+</p>
+
+<div class="section">
+  <h2>1. Vstupné dáta</h2>
+  <textarea id="trainingText" placeholder="Sem vlož napríklad niekoľko viet...">Ráno som otvoril okno a pozoroval vtáky na strome.
+Vtáky lietali medzi stromami a hľadali potravu.
+Na oblohe svietilo slnko a ráno bolo tiché.
+Potom som zavrel okno a pripravil si raňajky.
+Po raňajkách som vyšiel von a prešiel sa po záhrade.
+V záhrade kvitli kvety a medzi nimi lietali včely.</textarea>
+  <button onclick="calculateModel()">Vypočítať</button>
+
+  <div id="stats" class="stats"></div>
+</div>
+
+<div class="section">
+  <h2>2. Koľko znakov má model používať?</h2>
+  <input id="contextSize" type="number" min="1" max="20" value="3">
+  <button onclick="calculateModel()">Prepočítať model</button>
+  <p class="hint">
+    1 = model sa pozerá iba na posledný znak, 3 = na posledné tri znaky,
+    5 = na posledných päť znakov.
+  </p>
+</div>
+
+<div class="section">
+  <h2>3. Náhľad tabuľky pravdepodobností</h2>
+  <p class="hint">
+    Najčastejšie dvojice kontext → ďalší znak (top 10 podľa počtu výskytov). Percento je pravdepodobnosť
+    daného znaku v rámci jeho konkrétneho kontextu.
+  </p>
+  <table>
+    <thead>
+      <tr>
+        <th class="mono">Kontext</th>
+        <th class="mono">Ďalší znak</th>
+        <th>Počet</th>
+        <th>Pravdepodobnosť</th>
+      </tr>
+    </thead>
+    <tbody id="probTableBody"></tbody>
+  </table>
+  <button onclick="downloadCSV()">Stiahnuť CSV (celé dáta)</button>
+  <p class="hint" id="csvInfo"></p>
+</div>
+
+<div class="section">
+  <h2>4. Predikcia</h2>
+  <input id="seed" type="text" placeholder="Napríklad: Ráno som">
+  <button onclick="predict()">Vypočítať 50 znakov</button>
+
+  <h2>Výsledok</h2>
+  <div id="result">Zatiaľ nič nevypočítané.</div>
+</div>
+
+<script>
+let model = {};
+let contextSize = 3;
+let sourceText = "";
+
+function calculateModel() {
+  sourceText = document.getElementById("trainingText").value;
+  contextSize = parseInt(document.getElementById("contextSize").value, 10);
+
+  if (!sourceText) {
+    alert("Najprv vlož vstupný text.");
+    return;
+  }
+
+  if (!Number.isInteger(contextSize) || contextSize < 1 || contextSize > 20) {
+    alert("Počet znakov musí byť medzi 1 a 20.");
+    return;
+  }
+
+  model = {};
+
+  // Vytvoríme tabuľku:
+  // "kontext" -> { "ďalší znak": počet výskytov }
+  for (let i = contextSize; i < sourceText.length; i++) {
+    const context = sourceText.slice(i - contextSize, i);
+    const nextChar = sourceText[i];
+
+    if (!model[context]) {
+      model[context] = {};
+    }
+
+    model[context][nextChar] = (model[context][nextChar] || 0) + 1;
+  }
+
+  showStats();
+  renderProbTable();
+}
+
+function escapeChar(ch) {
+  const map = { "\n": "\\n", "\r": "\\r", "\t": "\\t", " ": "␣" };
+  return [...ch].map(c => map[c] !== undefined ? map[c] : c).join("");
+}
+
+// Vytvorí plochý zoznam riadkov: { context, nextChar, count, percent }
+// percent = pravdepodobnosť daného znaku v rámci jeho konkrétneho kontextu.
+function buildRows() {
+  const rows = [];
+
+  for (const context in model) {
+    const options = model[context];
+    let contextTotal = 0;
+    Object.values(options).forEach(c => contextTotal += c);
+
+    for (const nextChar in options) {
+      const count = options[nextChar];
+      rows.push({
+        context,
+        nextChar,
+        count,
+        percent: (count / contextTotal) * 100
+      });
+    }
+  }
+
+  rows.sort((a, b) => b.count - a.count);
+  return rows;
+}
+
+function renderProbTable() {
+  const rows = buildRows();
+  const top = rows.slice(0, 10);
+  const tbody = document.getElementById("probTableBody");
+
+  tbody.innerHTML = top.map(r => `
+    <tr>
+      <td class="mono">${escapeHtml(escapeChar(r.context))}</td>
+      <td class="mono">${escapeHtml(escapeChar(r.nextChar))}</td>
+      <td>${r.count}</td>
+      <td>
+        <div class="bar-cell">
+          <div class="bar-track"><div class="bar-fill" style="width:${r.percent.toFixed(0)}%"></div></div>
+          <span>${r.percent.toFixed(1)}%</span>
+        </div>
+      </td>
+    </tr>
+  `).join("");
+
+  document.getElementById("csvInfo").textContent =
+    `Zobrazených 10 z ${rows.length} riadkov. CSV obsahuje všetky.`;
+}
+
+function escapeHtml(str) {
+  const div = document.createElement("div");
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function downloadCSV() {
+  if (Object.keys(model).length === 0) {
+    calculateModel();
+  }
+
+  const rows = buildRows();
+  const header = "context,next_char,count,percent";
+  const csvRows = rows.map(r => {
+    const ctx = `"${r.context.replace(/"/g, '""')}"`;
+    const nc = `"${r.nextChar.replace(/"/g, '""')}"`;
+    return `${ctx},${nc},${r.count},${r.percent.toFixed(2)}`;
+  });
+
+  const csv = [header, ...csvRows].join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "model_pravdepodobnosti.csv";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function showStats() {
+  const contexts = Object.keys(model);
+  let totalPairs = 0;
+
+  contexts.forEach(context => {
+    Object.values(model[context]).forEach(count => {
+      totalPairs += count;
+    });
+  });
+
+  document.getElementById("stats").innerHTML = `
+    <div class="stat"><span>Dĺžka textu</span><b>${sourceText.length}</b></div>
+    <div class="stat"><span>Veľkosť kontextu</span><b>${contextSize}</b></div>
+    <div class="stat"><span>Rôzne kontexty</span><b>${contexts.length}</b></div>
+    <div class="stat"><span>Vzťahy v tabuľke</span><b>${totalPairs}</b></div>
+  `;
+}
+
+function weightedRandom(options) {
+  let total = 0;
+
+  for (const char in options) {
+    total += options[char];
+  }
+
+  let random = Math.random() * total;
+
+  for (const char in options) {
+    random -= options[char];
+    if (random < 0) {
+      return char;
+    }
+  }
+
+  return Object.keys(options)[0];
+}
+
+function predict() {
+  if (Object.keys(model).length === 0) {
+    calculateModel();
+  }
+
+  const seed = document.getElementById("seed").value;
+
+  if (!seed) {
+    alert("Zadaj začiatok textu.");
+    return;
+  }
+
+  let result = seed;
+  let generated = "";
+
+  for (let i = 0; i < 50; i++) {
+    const context = result.slice(-contextSize);
+
+    // Ak presný kontext nepoznáme, skúsime kratší kontext.
+    let options = model[context];
+
+    if (!options) {
+      let found = false;
+
+      for (let size = contextSize - 1; size >= 1; size--) {
+        const shorter = result.slice(-size);
+        if (model[shorter]) {
+          options = model[shorter];
+          found = true;
+          break;
+        }
+      }
+
+      if (!found) {
+        // Úplne posledná možnosť: náhodne vyberieme znak z textu.
+        const randomIndex = Math.floor(Math.random() * sourceText.length);
+        generated += sourceText[randomIndex];
+        result += sourceText[randomIndex];
+        continue;
+      }
+    }
+
+    const nextChar = weightedRandom(options);
+    generated += nextChar;
+    result += nextChar;
+  }
+
+  document.getElementById("result").textContent = generated;
+}
+
+// Prvý výpočet po otvorení stránky.
+calculateModel();
+</script>
+
+</body>
+</html>

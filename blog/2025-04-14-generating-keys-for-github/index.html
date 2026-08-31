@@ -2,13 +2,15 @@
 <html lang="en">
 <head><script src="/livereload.js?mindelay=10&amp;v=2&amp;port=1313&amp;path=livereload" data-no-instant defer></script>
 
-<link rel="stylesheet" href="/css/style.min.c2efef97763b6d7f02caed2a7d052050573d988b3c2dc3808b5ecda5e74e7913.css">
+<link rel="stylesheet" href="/css/style.min.5ccece4f6a3c40d94a670d241ed92269b4ba8831a841da58ab62ef0a3ef32888.css">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
 <meta charset="UTF-8">
 <title>Fedor Zajac</title>
 </head>
 <body>
+
+    <canvas id="cloud-chamber" aria-hidden="true"></canvas>
 
     <header>
     <span class="logo">FZ</span>
@@ -121,6 +123,143 @@ if (cached && Date.now() - cached.ts < TTL) {
     })
     .catch(() => { el.textContent = '—'; });
 }
+</script>
+
+<script>
+
+
+(function () {
+  const canvas = document.getElementById('cloud-chamber');
+  if (!canvas || !canvas.getContext) return;
+  const ctx = canvas.getContext('2d');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const WHITE = '231, 231, 226';
+  const GREEN = '0, 201, 122';
+  const MAX_TRACKS = 20;
+  const GROW_MS = 900;
+  const HOLD_MS = 500;
+  const FADE_MS = 3000;
+  const CURVE_STEPS = 24;
+
+  let w = 0, h = 0, dpr = 1;
+  let tracks = [];
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = window.innerWidth;
+    h = window.innerHeight;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function rand(a, b) { return a + Math.random() * (b - a); }
+
+  function edgePoint() {
+    const side = Math.floor(rand(0, 4));
+    if (side === 0) return { x: rand(0, w), y: -20 };
+    if (side === 1) return { x: w + 20, y: rand(0, h) };
+    if (side === 2) return { x: rand(0, w), y: h + 20 };
+    return { x: -20, y: rand(0, h) };
+  }
+
+  function makeTrack(origin, angle, length, color, gen) {
+    const start = origin || edgePoint();
+    const a = angle !== undefined ? angle : rand(0, Math.PI * 2);
+    const len = length || rand(w * 0.18, w * 0.55);
+    const end = { x: start.x + Math.cos(a) * len, y: start.y + Math.sin(a) * len };
+    const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+    const nx = -Math.sin(a), ny = Math.cos(a);
+    const bend = rand(-1, 1) * len * 0.14;
+    const ctrl = { x: mid.x + nx * bend, y: mid.y + ny * bend };
+    return {
+      start, ctrl, end, angle: a, len,
+      color: color || (Math.random() < 0.1 ? GREEN : WHITE),
+      born: performance.now(),
+      forked: false,
+      gen: gen || 0,
+      opacity: rand(0.3, 0.75),
+    };
+  }
+
+  function pointOnQuad(p0, p1, p2, t) {
+    const u = 1 - t;
+    return {
+      x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x,
+      y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y,
+    };
+  }
+
+  function spawn() {
+    if (tracks.length < MAX_TRACKS) tracks.push(makeTrack());
+  }
+
+  function scheduleSpawn() {
+    spawn();
+    setTimeout(scheduleSpawn, rand(350, 1300));
+  }
+
+  function drawTrack(tr, now) {
+    const age = now - tr.born;
+    let growT = Math.min(1, age / GROW_MS);
+    growT = 1 - Math.pow(1 - growT, 3); 
+
+    let alpha;
+    if (age < GROW_MS) {
+      alpha = growT * tr.opacity;
+    } else if (age < GROW_MS + HOLD_MS) {
+      alpha = tr.opacity;
+    } else {
+      const fadeT = (age - GROW_MS - HOLD_MS) / FADE_MS;
+      alpha = tr.opacity * Math.max(0, 1 - fadeT);
+    }
+    if (alpha <= 0.002) return;
+
+    ctx.beginPath();
+    const visible = Math.max(1, Math.floor(CURVE_STEPS * growT));
+    for (let i = 0; i <= visible; i++) {
+      const t = i / CURVE_STEPS;
+      const p = pointOnQuad(tr.start, tr.ctrl, tr.end, t);
+      if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+    }
+    ctx.strokeStyle = `rgba(${tr.color}, ${alpha.toFixed(3)})`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    if (!tr.forked && tr.gen < 1 && growT > 0.5 && growT < 1 && Math.random() < 0.006) {
+      tr.forked = true;
+      const forkT = rand(0.4, 0.75);
+      const p = pointOnQuad(tr.start, tr.ctrl, tr.end, forkT);
+      const forkAngle = tr.angle + (Math.random() < 0.5 ? 1 : -1) * rand(0.3, 0.9);
+      tracks.push(makeTrack(p, forkAngle, tr.len * rand(0.3, 0.6), tr.color, tr.gen + 1));
+    }
+  }
+
+  function loop(now) {
+    ctx.clearRect(0, 0, w, h);
+    tracks = tracks.filter(tr => now - tr.born < GROW_MS + HOLD_MS + FADE_MS);
+    for (const tr of tracks) drawTrack(tr, now);
+    requestAnimationFrame(loop);
+  }
+
+  if (reduceMotion) {
+    
+    const now = performance.now();
+    for (let i = 0; i < 7; i++) {
+      const tr = makeTrack();
+      tr.born = now - GROW_MS - HOLD_MS / 2;
+      tracks.push(tr);
+    }
+    ctx.clearRect(0, 0, w, h);
+    for (const tr of tracks) drawTrack(tr, now);
+  } else {
+    scheduleSpawn();
+    requestAnimationFrame(loop);
+  }
+})();
 </script>
 </body>
 

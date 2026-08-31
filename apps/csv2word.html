@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CSV / Text do Word Tabuľky</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 20px;
+      background-color: #f4f5f7;
+      color: #333;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      background: #fff;
+      padding: 24px;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    textarea {
+      width: 100%;
+      height: 160px;
+      padding: 12px;
+      box-sizing: border-box;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-family: monospace;
+      font-size: 13px;
+      resize: vertical;
+    }
+    .info {
+      margin: 10px 0;
+      font-size: 0.9em;
+      color: #666;
+    }
+    button {
+      background-color: #0066cc;
+      color: white;
+      border: none;
+      padding: 10px 18px;
+      font-size: 14px;
+      border-radius: 4px;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+    button:hover {
+      background-color: #0052a3;
+    }
+    .output-container {
+      margin-top: 24px;
+    }
+    /* Štýlovanie tabuľky pre pekný import do Wordu */
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      margin-top: 12px;
+      font-size: 14px;
+    }
+    th, td {
+      border: 1px solid #b0b0b0;
+      padding: 8px 12px;
+      text-align: left;
+    }
+    th {
+      background-color: #e6f0fa;
+      font-weight: bold;
+    }
+    tr:nth-child(even) td {
+      background-color: #f9f9f9;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h2>Prevod textu/CSV na Word tabuľku</h2>
+  <label for="inputData">Vlož sem dáta (rozdelené čiarkou, bodkočiarkou, tabulátorom alebo |):</label>
+  <textarea id="inputData" placeholder="Meno;Vek;Mesto&#10;Ján;30;Bratislava&#10;Ester;25;Košice" oninput="processData()"></textarea>
+
+  <div class="info" id="detectionInfo">Oddelovač: auto | Hlavička: auto</div>
+
+  <button onclick="copyTable()">Kopírovať tabuľku pre Word</button>
+
+  <div class="output-container" id="tableContainer"></div>
+</div>
+
+<script>
+  function detectDelimiter(text) {
+    const delimiters = [',', ';', '\t', '|'];
+    const firstLine = text.trim().split('\n')[0] || '';
+
+    let bestDelimiter = ',';
+    let maxCount = -1;
+
+    delimiters.forEach(delim => {
+      const count = (firstLine.match(new RegExp('\\' + delim, 'g')) || []).length;
+      if (count > maxCount) {
+        maxCount = count;
+        bestDelimiter = delim;
+      }
+    });
+
+    return bestDelimiter;
+  }
+
+  function parseLine(line, delimiter) {
+    // Spracovanie úvodzoviek a oddelovačov
+    const regex = new RegExp(`(?:^|${delimiter === '\t' ? '\\t' : '\\' + delimiter})(?:"([^"]*)"|([^"${delimiter === '\t' ? '\\t' : '\\' + delimiter}]*))`, 'g');
+    const row = [];
+    let match;
+
+    while ((match = regex.exec(line)) !== null) {
+      let val = match[1] !== undefined ? match[1] : match[2];
+      row.push((val || '').trim());
+    }
+    return row;
+  }
+
+  function hasHeader(rows) {
+    if (rows.length < 2) return true;
+    const firstRow = rows[0];
+    const secondRow = rows[1];
+
+    // Ak druhý riadok obsahuje čísla a prvý text, ide o hlavičku
+    const firstHasStrings = firstRow.some(cell => isNaN(cell) && cell !== '');
+    const secondHasNumbers = secondRow.some(cell => !isNaN(cell) && cell !== '');
+
+    return firstHasStrings && secondHasNumbers;
+  }
+
+  function processData() {
+    const rawText = document.getElementById('inputData').value.trim();
+    const container = document.getElementById('tableContainer');
+    const info = document.getElementById('detectionInfo');
+
+    if (!rawText) {
+      container.innerHTML = '';
+      info.textContent = 'Oddelovač: auto | Hlavička: auto';
+      return;
+    }
+
+    const delimiter = detectDelimiter(rawText);
+    const lines = rawText.split(/\r?\n/).filter(line => line.trim() !== '');
+    const parsedRows = lines.map(line => parseLine(line, delimiter));
+
+    const isHeaderPresent = hasHeader(parsedRows);
+
+    let delimName = delimiter === '\t' ? 'Tabulátor' : delimiter;
+    info.textContent = `Detegovaný oddelovač: "${delimName}" | Hlavička: ${isHeaderPresent ? 'Áno' : 'Nie'}`;
+
+    let html = '<table>';
+
+    parsedRows.forEach((row, rowIndex) => {
+      if (rowIndex === 0 && isHeaderPresent) {
+        html += '<thead><tr>';
+        row.forEach(cell => {
+          html += `<th>${escapeHtml(cell)}</th>`;
+        });
+        html += '</tr></thead><tbody>';
+      } else {
+        if (rowIndex === 0) html += '<tbody>';
+        html += '<tr>';
+        row.forEach(cell => {
+          html += `<td>${escapeHtml(cell)}</td>`;
+        });
+        html += '</tr>';
+      }
+    });
+
+    html += '</tbody></table>';
+    container.innerHTML = html;
+  }
+
+  function escapeHtml(text) {
+    return text
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function copyTable() {
+    const container = document.getElementById('tableContainer');
+    const table = container.querySelector('table');
+
+    if (!table) {
+      alert('Najprv vlož nejaké dáta!');
+      return;
+    }
+
+    // Vytvorenie Selection / Range pre korektné skopírovanie HTML tabuľky do schránky
+    const range = document.createRange();
+    range.selectNodeContents(table);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+
+    try {
+      document.execCommand('copy');
+      alert('Tabuľka bola skopírovaná! Teraz stačí vo Worde stlačiť Ctrl+V.');
+    } catch (err) {
+      alert('Chyba pri kopírovaní, skús označiť tabuľku ručne.');
+    }
+
+    selection.removeAllRanges();
+  }
+</script>
+
+</body>
+</html>
