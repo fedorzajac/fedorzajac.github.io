@@ -5,173 +5,396 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Text Prediction Demo</title>
 <style>
+  :root {
+    --cds-background: #ffffff;
+    --cds-layer-01: #f4f4f4;
+    --cds-layer-02: #ffffff;
+    --cds-layer-hover: #e8e8e8;
+    --cds-field-01: #f4f4f4;
+    --cds-border-subtle: #e0e0e0;
+    --cds-border-strong: #8d8d8d;
+    --cds-text-primary: #161616;
+    --cds-text-secondary: #525252;
+    --cds-text-placeholder: #a8a8a8;
+    --cds-text-on-color: #ffffff;
+    --cds-interactive: #0f62fe;
+    --cds-hover-primary: #0353e9;
+    --cds-active-primary: #002d9c;
+    --cds-focus: #0f62fe;
+  }
+
+  * { box-sizing: border-box; }
+
   body {
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    background: #111;
-    color: #eee;
-    max-width: 900px;
-    margin: 0 auto;
-    padding: 32px;
-    line-height: 1.5;
+    font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    background: var(--cds-background);
+    color: var(--cds-text-primary);
+    margin: 0;
+    line-height: 1.43;
+    font-size: 14px;
   }
-  h1 { margin-top: 0; }
-  h2 { margin-bottom: 8px; font-size: 1.1rem; }
-  textarea, input, button {
-    font: inherit;
-    box-sizing: border-box;
+
+  code, .mono, #result, input#predictCount + .cds-slider-track {
+    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   }
-  textarea, input {
-    width: 100%;
-    background: #1c1c1c;
-    color: #eee;
-    border: 1px solid #444;
-    border-radius: 6px;
-    padding: 10px;
-  }
-  textarea { min-height: 180px; resize: vertical; }
-  input { margin: 6px 0 10px; }
-  button {
-    background: #eee;
-    color: #111;
-    border: 0;
-    border-radius: 6px;
-    padding: 9px 16px;
-    cursor: pointer;
-    margin-right: 6px;
-  }
-  button:hover { background: #ccc; }
-  .section {
-    border: 1px solid #333;
-    border-radius: 8px;
-    padding: 18px;
-    margin: 18px 0;
-  }
-  .stats {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-    gap: 8px;
-    margin-top: 12px;
-  }
-  .stat {
-    background: #1b1b1b;
-    border-radius: 6px;
-    padding: 10px;
-  }
-  .stat b { display: block; font-size: 1.25rem; }
-  .hint { color: #999; font-size: .9rem; }
-  #result {
-    background: #1b1b1b;
-    border-radius: 6px;
-    padding: 14px;
-    min-height: 70px;
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
-  code {
-    background: #222;
-    padding: 2px 5px;
-    border-radius: 4px;
-  }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-top: 12px;
-    font-size: .92rem;
-  }
-  th, td {
-    text-align: left;
-    padding: 6px 8px;
-    border-bottom: 1px solid #333;
-  }
-  th {
-    color: #999;
+
+  header.cds-shell {
+    background: #161616;
+    color: #ffffff;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    font-size: 14px;
     font-weight: 600;
+    letter-spacing: 0.16px;
   }
-  td.mono, th.mono {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  main {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 48px 16px 96px;
   }
-  .bar-cell {
+
+  h1 {
+    font-size: 28px;
+    line-height: 36px;
+    font-weight: 400;
+    margin: 0 0 8px;
+    color: var(--cds-text-primary);
+  }
+
+  p.intro {
+    font-size: 16px;
+    line-height: 24px;
+    color: var(--cds-text-secondary);
+    margin: 0 0 32px;
+    max-width: 56ch;
+  }
+
+  section.cds-tile {
+    background: var(--cds-layer-01);
+    padding: 24px;
+    margin-bottom: 16px;
+  }
+
+  section.cds-tile h2 {
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 600;
+    margin: 0 0 4px;
+  }
+
+  p.hint {
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--cds-text-secondary);
+    margin: 0 0 16px;
+  }
+
+  label.cds-label {
+    display: block;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--cds-text-secondary);
+    margin-bottom: 4px;
+  }
+
+  textarea, input[type="text"], input[type="number"] {
+    display: block;
+    width: 100%;
+    background: var(--cds-field-01);
+    color: var(--cds-text-primary);
+    border: none;
+    border-bottom: 1px solid var(--cds-border-strong);
+    padding: 0 16px;
+    height: 40px;
+    font-size: 14px;
+    font-family: inherit;
+  }
+
+  textarea {
+    height: auto;
+    min-height: 160px;
+    padding: 11px 16px;
+    resize: vertical;
+  }
+
+  textarea:focus, input[type="text"]:focus, input[type="number"]:focus {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: -2px;
+  }
+
+  input::placeholder, textarea::placeholder {
+    color: var(--cds-text-placeholder);
+  }
+
+  .field { margin-bottom: 16px; }
+
+  button {
+    font: inherit;
+    font-size: 14px;
+    height: 40px;
+    padding: 0 16px;
+    border: none;
+    cursor: pointer;
+    margin: 0 8px 8px 0;
+    transition: background-color 70ms cubic-bezier(0.2, 0, 0.38, 0.9), color 70ms;
+  }
+
+  button:focus-visible {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: 2px;
+  }
+
+  .btn-primary {
+    background: var(--cds-interactive);
+    color: var(--cds-text-on-color);
+  }
+  .btn-primary:hover { background: var(--cds-hover-primary); }
+  .btn-primary:active { background: var(--cds-active-primary); }
+
+  .btn-tertiary {
+    background: transparent;
+    color: var(--cds-interactive);
+    border: 1px solid var(--cds-interactive);
+  }
+  .btn-tertiary:hover { background: var(--cds-hover-primary); color: #fff; border-color: var(--cds-hover-primary); }
+  .btn-tertiary:active { background: var(--cds-active-primary); border-color: var(--cds-active-primary); }
+
+  .cds-checkbox-row {
     display: flex;
     align-items: center;
     gap: 8px;
+    font-size: 14px;
+    color: var(--cds-text-primary);
+    margin-bottom: 16px;
   }
-  .bar-track {
-    flex: 1;
-    background: #222;
-    border-radius: 3px;
-    height: 8px;
-    overflow: hidden;
+  .cds-checkbox-row input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--cds-interactive);
+    cursor: pointer;
   }
-  .bar-fill {
-    background: #eee;
-    height: 100%;
+  .cds-checkbox-row label { cursor: pointer; }
+
+  .cds-slider-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 8px;
   }
+  .cds-slider-header span.value {
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+    font-size: 14px;
+    color: var(--cds-text-primary);
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    margin: 8px 0 24px;
+    background: linear-gradient(to right,
+      var(--cds-interactive) 0%, var(--cds-interactive) var(--fill, 20%),
+      var(--cds-border-subtle) var(--fill, 20%), var(--cds-border-subtle) 100%);
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--cds-interactive);
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 1px var(--cds-interactive);
+    cursor: pointer;
+    margin-top: -5px;
+  }
+  input[type="range"]::-moz-range-track {
+    height: 4px;
+    background: var(--cds-border-subtle);
+  }
+  input[type="range"]::-moz-range-progress {
+    height: 4px;
+    background: var(--cds-interactive);
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--cds-interactive);
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 1px var(--cds-interactive);
+    cursor: pointer;
+  }
+  input[type="range"]:focus-visible {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: 2px;
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 1px;
+    background: var(--cds-border-subtle);
+    margin-top: 16px;
+  }
+  .stat {
+    background: var(--cds-layer-02);
+    padding: 12px 16px;
+  }
+  .stat span {
+    display: block;
+    font-size: 12px;
+    color: var(--cds-text-secondary);
+    margin-bottom: 4px;
+  }
+  .stat b {
+    display: block;
+    font-size: 20px;
+    font-weight: 400;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 8px;
+    font-size: 14px;
+    background: var(--cds-layer-02);
+  }
+  thead th {
+    text-align: left;
+    padding: 8px 16px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--cds-text-primary);
+    border-bottom: 1px solid var(--cds-text-primary);
+  }
+  tbody td {
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--cds-border-subtle);
+  }
+  tbody tr:hover td { background: var(--cds-layer-hover); }
+
+  .bar-cell { display: flex; align-items: center; gap: 8px; }
+  .bar-track { flex: 1; background: var(--cds-border-subtle); height: 4px; }
+  .bar-fill { background: var(--cds-interactive); height: 100%; }
+
+  #result {
+    background: var(--cds-layer-02);
+    border: 1px solid var(--cds-border-subtle);
+    padding: 16px;
+    min-height: 70px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 14px;
+  }
+
+  #csvInfo { margin-top: 8px; }
 </style>
 </head>
 <body>
 
-<h1>Jednoduchá predikcia textu</h1>
-<p class="hint">
-  Malý experiment: z textu vytvoríme tabuľku frekvencií a podľa nej hádame ďalší znak.
-</p>
+<header class="cds-shell">Text Prediction Demo</header>
 
-<div class="section">
-  <h2>1. Vstupné dáta</h2>
-  <textarea id="trainingText" placeholder="Sem vlož napríklad niekoľko viet...">Ráno som otvoril okno a pozoroval vtáky na strome.
+<main>
+  <h1>Jednoduchá predikcia textu</h1>
+  <p class="intro">
+    Malý experiment: z textu vytvoríme tabuľku frekvencií a podľa nej hádame ďalší znak.
+  </p>
+
+  <section class="cds-tile">
+    <h2>1. Vstupné dáta</h2>
+    <p class="hint">Text, z ktorého sa model naučí, aké znaky za sebou nasledujú.</p>
+    <div class="field">
+      <label class="cds-label" for="trainingText">Trénovací text</label>
+      <textarea id="trainingText" placeholder="Sem vlož napríklad niekoľko viet...">Ráno som otvoril okno a pozoroval vtáky na strome.
 Vtáky lietali medzi stromami a hľadali potravu.
 Na oblohe svietilo slnko a ráno bolo tiché.
 Potom som zavrel okno a pripravil si raňajky.
 Po raňajkách som vyšiel von a prešiel sa po záhrade.
 V záhrade kvitli kvety a medzi nimi lietali včely.</textarea>
-  <button onclick="calculateModel()">Vypočítať</button>
+    </div>
+    <button class="btn-primary" onclick="calculateModel()">Vypočítať</button>
+    <div id="stats" class="stats"></div>
+  </section>
 
-  <div id="stats" class="stats"></div>
-</div>
+  <section class="cds-tile">
+    <h2>2. Veľkosť kontextu</h2>
+    <p class="hint">
+      1 = model sa pozerá iba na posledný znak, 3 = na posledné tri znaky, 5 = na posledných päť znakov.
+    </p>
+    <div class="field">
+      <label class="cds-label" for="contextSize">Počet znakov kontextu</label>
+      <input id="contextSize" type="number" min="1" max="20" value="3">
+    </div>
+    <button class="btn-tertiary" onclick="calculateModel()">Prepočítať model</button>
+  </section>
 
-<div class="section">
-  <h2>2. Koľko znakov má model používať?</h2>
-  <input id="contextSize" type="number" min="1" max="20" value="3">
-  <button onclick="calculateModel()">Prepočítať model</button>
-  <p class="hint">
-    1 = model sa pozerá iba na posledný znak, 3 = na posledné tri znaky,
-    5 = na posledných päť znakov.
-  </p>
-</div>
+  <section class="cds-tile">
+    <h2>3. Náhľad tabuľky pravdepodobností</h2>
+    <p class="hint">
+      Najčastejšie dvojice kontext → ďalší znak (top 10 podľa počtu výskytov). Percento je pravdepodobnosť
+      daného znaku v rámci jeho konkrétneho kontextu.
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th class="mono">Kontext</th>
+          <th class="mono">Ďalší znak</th>
+          <th>Počet</th>
+          <th>Pravdepodobnosť</th>
+        </tr>
+      </thead>
+      <tbody id="probTableBody"></tbody>
+    </table>
+    <button class="btn-tertiary" style="margin-top:16px;" onclick="downloadCSV()">Stiahnuť CSV (celé dáta)</button>
+    <p class="hint" id="csvInfo"></p>
+  </section>
 
-<div class="section">
-  <h2>3. Náhľad tabuľky pravdepodobností</h2>
-  <p class="hint">
-    Najčastejšie dvojice kontext → ďalší znak (top 10 podľa počtu výskytov). Percento je pravdepodobnosť
-    daného znaku v rámci jeho konkrétneho kontextu.
-  </p>
-  <table>
-    <thead>
-      <tr>
-        <th class="mono">Kontext</th>
-        <th class="mono">Ďalší znak</th>
-        <th>Počet</th>
-        <th>Pravdepodobnosť</th>
-      </tr>
-    </thead>
-    <tbody id="probTableBody"></tbody>
-  </table>
-  <button onclick="downloadCSV()">Stiahnuť CSV (celé dáta)</button>
-  <p class="hint" id="csvInfo"></p>
-</div>
+  <section class="cds-tile">
+    <h2>4. Predikcia</h2>
 
-<div class="section">
-  <h2>4. Predikcia</h2>
-  <input id="seed" type="text" placeholder="Napríklad: Ráno som">
-  <button onclick="predict()">Vypočítať 50 znakov</button>
+    <div class="field">
+      <label class="cds-label" for="seed">Začiatočný text</label>
+      <input id="seed" type="text" placeholder="Napríklad: Ráno som">
+    </div>
 
-  <h2>Výsledok</h2>
-  <div id="result">Zatiaľ nič nevypočítané.</div>
-</div>
+    <div class="cds-slider-header">
+      <label class="cds-label" for="predictCount" style="margin:0;">Počet predikovaných znakov</label>
+      <span class="value" id="predictCountValue">50</span>
+    </div>
+    <input type="range" id="predictCount" min="10" max="500" step="10" value="50" oninput="updateSliderFill()">
+
+    <div class="cds-checkbox-row">
+      <input type="checkbox" id="deterministicMode">
+      <label for="deterministicMode">Deterministický režim (vždy vyber najpravdepodobnejší znak — rovnaký výsledok zakaždým)</label>
+    </div>
+
+    <button class="btn-primary" onclick="predict()">Vypočítať znaky</button>
+
+    <h2 style="margin-top:24px;">Výsledok</h2>
+    <div id="result">Zatiaľ nič nevypočítané.</div>
+  </section>
+</main>
 
 <script>
 let model = {};
 let contextSize = 3;
 let sourceText = "";
+
+function updateSliderFill() {
+  const slider = document.getElementById("predictCount");
+  const min = parseInt(slider.min, 10);
+  const max = parseInt(slider.max, 10);
+  const val = parseInt(slider.value, 10);
+  const percent = ((val - min) / (max - min)) * 100;
+  slider.style.setProperty("--fill", percent + "%");
+  document.getElementById("predictCountValue").textContent = val;
+}
 
 function calculateModel() {
   sourceText = document.getElementById("trainingText").value;
@@ -327,12 +550,35 @@ function weightedRandom(options) {
   return Object.keys(options)[0];
 }
 
+// Vždy vyberie znak s najvyšším počtom výskytov v danom kontexte.
+// Pri zhode (rovnaký počet) sa berie prvý nájdený, takže výsledok je
+// pre rovnaký vstup vždy rovnaký.
+function mostLikely(options) {
+  let bestChar = null;
+  let bestCount = -1;
+
+  for (const char in options) {
+    if (options[char] > bestCount) {
+      bestCount = options[char];
+      bestChar = char;
+    }
+  }
+
+  return bestChar;
+}
+
+function pickNextChar(options) {
+  const deterministic = document.getElementById("deterministicMode").checked;
+  return deterministic ? mostLikely(options) : weightedRandom(options);
+}
+
 function predict() {
   if (Object.keys(model).length === 0) {
     calculateModel();
   }
 
   const seed = document.getElementById("seed").value;
+  const count = parseInt(document.getElementById("predictCount").value, 10);
 
   if (!seed) {
     alert("Zadaj začiatok textu.");
@@ -342,7 +588,7 @@ function predict() {
   let result = seed;
   let generated = "";
 
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < count; i++) {
     const context = result.slice(-contextSize);
 
     // Ak presný kontext nepoznáme, skúsime kratší kontext.
@@ -362,6 +608,8 @@ function predict() {
 
       if (!found) {
         // Úplne posledná možnosť: náhodne vyberieme znak z textu.
+        // (Toto zostáva náhodné aj v deterministickom režime, keďže
+        // model pre tento kontext nemá vôbec žiadne dáta.)
         const randomIndex = Math.floor(Math.random() * sourceText.length);
         generated += sourceText[randomIndex];
         result += sourceText[randomIndex];
@@ -369,7 +617,7 @@ function predict() {
       }
     }
 
-    const nextChar = weightedRandom(options);
+    const nextChar = pickNextChar(options);
     generated += nextChar;
     result += nextChar;
   }
@@ -378,6 +626,7 @@ function predict() {
 }
 
 // Prvý výpočet po otvorení stránky.
+updateSliderFill();
 calculateModel();
 </script>
 
