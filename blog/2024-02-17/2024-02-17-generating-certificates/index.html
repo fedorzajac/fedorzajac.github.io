@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script src="/livereload.js?mindelay=10&amp;v=2&amp;port=1313&amp;path=livereload" data-no-instant defer></script>
+<head>
 
-<link rel="stylesheet" href="/css/style.min.5ccece4f6a3c40d94a670d241ed92269b4ba8831a841da58ab62ef0a3ef32888.css">
+<link rel="stylesheet" href="/css/style.min.5050892bcbde6e3bc10bb48ab7389dc070662b1112d732d197cc95bf445c0867.css">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
 <meta charset="UTF-8">
@@ -27,8 +27,8 @@
       <a href="#" class="dropdown-trigger">Apps ▾</a>
       <div class="dropdown-menu">
         <a href="/apps/PixelJello.html">PixelJello</a>
-        <a href="/apps/vyhladavac/">Vyhľadávač</a>
-        <a href="/apps/moja-app/">Moja Appka</a>
+        <a href="/apps/predikcia textu.html/">Predikcia Textu</a>
+        <a href="/apps/csv2word.html">Csv2word</a>
       </div>
     </div>
   </nav>
@@ -137,11 +137,9 @@ if (cached && Date.now() - cached.ts < TTL) {
 
   const WHITE = '231, 231, 226';
   const GREEN = '0, 201, 122';
-  const MAX_TRACKS = 20;
-  const GROW_MS = 900;
+  const MAX_TRACKS = 22;
   const HOLD_MS = 500;
   const FADE_MS = 3000;
-  const CURVE_STEPS = 24;
 
   let w = 0, h = 0, dpr = 1;
   let tracks = [];
@@ -167,81 +165,131 @@ if (cached && Date.now() - cached.ts < TTL) {
     return { x: -20, y: rand(0, h) };
   }
 
-  function makeTrack(origin, angle, length, color, gen) {
-    const start = origin || edgePoint();
-    const a = angle !== undefined ? angle : rand(0, Math.PI * 2);
-    const len = length || rand(w * 0.18, w * 0.55);
-    const end = { x: start.x + Math.cos(a) * len, y: start.y + Math.sin(a) * len };
-    const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
-    const nx = -Math.sin(a), ny = Math.cos(a);
-    const bend = rand(-1, 1) * len * 0.14;
-    const ctrl = { x: mid.x + nx * bend, y: mid.y + ny * bend };
+  
+  function angleToward(origin, spread) {
+    const base = Math.atan2(h / 2 - origin.y, w / 2 - origin.x);
+    return base + rand(-spread, spread);
+  }
+
+  function walk(origin, angle, steps, stepLen, opts) {
+    opts = opts || {};
+    const pts = [{ x: origin.x, y: origin.y }];
+    let a = angle;
+    let x = origin.x, y = origin.y;
+    let curl = opts.curl || 0;
+    let len = stepLen;
+    for (let i = 0; i < steps; i++) {
+      a += curl + rand(-(opts.jitter || 0), opts.jitter || 0);
+      if (opts.spiral) { curl *= 1.035; len *= 0.985; }
+      x += Math.cos(a) * len;
+      y += Math.sin(a) * len;
+      pts.push({ x, y });
+    }
+    return pts;
+  }
+
+  
+  function buildAlpha() {
+    const origin = edgePoint();
+    const angle = angleToward(origin, 0.7);
+    const len = rand(w * 0.035, w * 0.08) / 7;
     return {
-      start, ctrl, end, angle: a, len,
-      color: color || (Math.random() < 0.1 ? GREEN : WHITE),
-      born: performance.now(),
-      forked: false,
-      gen: gen || 0,
-      opacity: rand(0.3, 0.75),
+      points: walk(origin, angle, 7, len, { jitter: 0.02 }),
+      color: WHITE, lineWidth: 2.2,
+      opacity: rand(0.55, 0.9), growMs: 380,
     };
   }
 
-  function pointOnQuad(p0, p1, p2, t) {
-    const u = 1 - t;
+  
+  function buildBeta(spiral) {
+    const origin = edgePoint();
+    const angle = angleToward(origin, 0.9);
+    const steps = spiral ? 70 : 42;
+    const stepLen = rand(w * 0.006, w * 0.011);
+    const curl = spiral
+      ? rand(0.05, 0.09) * (Math.random() < 0.5 ? 1 : -1)
+      : rand(-0.03, 0.03);
     return {
-      x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x,
-      y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y,
+      points: walk(origin, angle, steps, stepLen, { curl, jitter: 0.05, spiral }),
+      color: WHITE, lineWidth: 1,
+      opacity: rand(0.28, 0.6), growMs: spiral ? 1700 : 1100,
     };
   }
 
-  function spawn() {
-    if (tracks.length < MAX_TRACKS) tracks.push(makeTrack());
+  
+  
+  function buildGammaPair() {
+    const origin = { x: rand(w * 0.2, w * 0.8), y: rand(h * 0.2, h * 0.8) };
+    const base = rand(0, Math.PI * 2);
+    const bend = rand(0.045, 0.08);
+    const mk = (sign) => ({
+      points: walk(origin, base + sign * rand(0.15, 0.3), 26, rand(w * 0.006, w * 0.009),
+                    { curl: sign * bend, jitter: 0.03 }),
+      color: GREEN, lineWidth: 1,
+      opacity: rand(0.45, 0.75), growMs: 950,
+    });
+    return [mk(1), mk(-1)];
+  }
+
+  function spawnEvent() {
+    if (tracks.length >= MAX_TRACKS) return;
+    const r = Math.random();
+    const now = performance.now();
+    let fresh;
+    if (r < 0.30) fresh = [buildAlpha()];
+    else if (r < 0.75) fresh = [buildBeta(false)];
+    else if (r < 0.90) fresh = [buildBeta(true)];
+    else fresh = buildGammaPair();
+    for (const tr of fresh) { tr.born = now; tracks.push(tr); }
   }
 
   function scheduleSpawn() {
-    spawn();
-    setTimeout(scheduleSpawn, rand(350, 1300));
+    spawnEvent();
+    setTimeout(scheduleSpawn, rand(300, 1100));
   }
 
   function drawTrack(tr, now) {
     const age = now - tr.born;
-    let growT = Math.min(1, age / GROW_MS);
+    let growT = Math.min(1, age / tr.growMs);
     growT = 1 - Math.pow(1 - growT, 3); 
 
     let alpha;
-    if (age < GROW_MS) {
+    if (age < tr.growMs) {
       alpha = growT * tr.opacity;
-    } else if (age < GROW_MS + HOLD_MS) {
+    } else if (age < tr.growMs + HOLD_MS) {
       alpha = tr.opacity;
     } else {
-      const fadeT = (age - GROW_MS - HOLD_MS) / FADE_MS;
+      const fadeT = (age - tr.growMs - HOLD_MS) / FADE_MS;
       alpha = tr.opacity * Math.max(0, 1 - fadeT);
     }
     if (alpha <= 0.002) return;
 
+    
+    
+    
+    const pts = tr.points;
+    const n = pts.length - 1;
+    const posT = growT * n;
+    const i0 = Math.floor(posT);
+    const frac = posT - i0;
+
     ctx.beginPath();
-    const visible = Math.max(1, Math.floor(CURVE_STEPS * growT));
-    for (let i = 0; i <= visible; i++) {
-      const t = i / CURVE_STEPS;
-      const p = pointOnQuad(tr.start, tr.ctrl, tr.end, t);
+    for (let i = 0; i <= i0; i++) {
+      const p = pts[i];
       if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
     }
-    ctx.strokeStyle = `rgba(${tr.color}, ${alpha.toFixed(3)})`;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    if (!tr.forked && tr.gen < 1 && growT > 0.5 && growT < 1 && Math.random() < 0.006) {
-      tr.forked = true;
-      const forkT = rand(0.4, 0.75);
-      const p = pointOnQuad(tr.start, tr.ctrl, tr.end, forkT);
-      const forkAngle = tr.angle + (Math.random() < 0.5 ? 1 : -1) * rand(0.3, 0.9);
-      tracks.push(makeTrack(p, forkAngle, tr.len * rand(0.3, 0.6), tr.color, tr.gen + 1));
+    if (i0 < n) {
+      const p0 = pts[i0], p1 = pts[i0 + 1];
+      ctx.lineTo(p0.x + (p1.x - p0.x) * frac, p0.y + (p1.y - p0.y) * frac);
     }
+    ctx.strokeStyle = `rgba(${tr.color}, ${alpha.toFixed(3)})`;
+    ctx.lineWidth = tr.lineWidth;
+    ctx.stroke();
   }
 
   function loop(now) {
     ctx.clearRect(0, 0, w, h);
-    tracks = tracks.filter(tr => now - tr.born < GROW_MS + HOLD_MS + FADE_MS);
+    tracks = tracks.filter(tr => now - tr.born < tr.growMs + HOLD_MS + FADE_MS);
     for (const tr of tracks) drawTrack(tr, now);
     requestAnimationFrame(loop);
   }
@@ -249,11 +297,8 @@ if (cached && Date.now() - cached.ts < TTL) {
   if (reduceMotion) {
     
     const now = performance.now();
-    for (let i = 0; i < 7; i++) {
-      const tr = makeTrack();
-      tr.born = now - GROW_MS - HOLD_MS / 2;
-      tracks.push(tr);
-    }
+    for (let i = 0; i < 7; i++) spawnEvent();
+    for (const tr of tracks) tr.born = now - tr.growMs - HOLD_MS / 2;
     ctx.clearRect(0, 0, w, h);
     for (const tr of tracks) drawTrack(tr, now);
   } else {
