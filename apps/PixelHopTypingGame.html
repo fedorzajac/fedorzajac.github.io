@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <title>Pixel Hop! Typing Game</title>
+  <meta name="claude:search"
+    content="A pixel-art typing game. A small shaded pixel animal hops over stepping stones in a river, each stone showing a letter; press the matching key before the timer runs out. Fish and birds sometimes steal a letter and you must press space to get it back. Retro 16-bit look.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <style>
+    :root {
+      --ink: #2a1f3a;
+      --panel: #fff3d6;
+      --accent: #e5384f;
+      color-scheme: light
+    }
+
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      font-family: "Courier New", monospace;
+      font-weight: bold;
+      background: #74c2ee;
+      color: var(--ink)
+    }
+
+    canvas#c {
+      display: block;
+      width: 100%;
+      height: 100%
+    }
+
+    .ov {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(42, 31, 58, .45);
+      padding: 16px;
+      box-sizing: border-box
+    }
+
+    .card {
+      background: var(--panel);
+      border: 4px solid var(--ink);
+      padding: 22px 26px;
+      text-align: center;
+      box-shadow: 8px 8px 0 var(--ink);
+      max-width: 480px;
+      width: 100%
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 36px;
+      color: var(--accent);
+      letter-spacing: 2px;
+      text-shadow: 3px 3px 0 var(--ink)
+    }
+
+    p {
+      margin: 6px 0 14px;
+      font-size: 15px
+    }
+
+    .animals {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      margin-bottom: 16px
+    }
+
+    .an {
+      width: 70px;
+      height: 76px;
+      background: #fff;
+      border: 4px solid var(--ink);
+      cursor: pointer;
+      padding: 0;
+      font: inherit;
+      color: var(--ink);
+      font-size: 13px
+    }
+
+    .an canvas {
+      width: 54px;
+      height: 60px;
+      image-rendering: pixelated
+    }
+
+    .an.sel {
+      background: #ffd84d;
+      transform: translateY(-3px);
+      box-shadow: 0 4px 0 var(--ink)
+    }
+
+    .go {
+      font: inherit;
+      font-size: 20px;
+      background: var(--accent);
+      color: #fff;
+      border: 4px solid var(--ink);
+      padding: 10px 26px;
+      cursor: pointer;
+      box-shadow: 0 5px 0 var(--ink)
+    }
+
+    .go:active {
+      transform: translateY(4px);
+      box-shadow: 0 1px 0 var(--ink)
+    }
+
+    .lvls {
+      display: flex;
+      gap: 6px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-bottom: 16px
+    }
+
+    .lv {
+      font: inherit;
+      font-size: 14px;
+      background: #fff;
+      border: 4px solid var(--ink);
+      padding: 6px 11px;
+      cursor: pointer;
+      color: var(--ink)
+    }
+
+    .lv.sel {
+      background: #ffd84d;
+      transform: translateY(-2px);
+      box-shadow: 0 3px 0 var(--ink)
+    }
+
+    .hide {
+      display: none
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="c"></canvas>
+  <div class="ov" id="menu">
+    <div class="card">
+      <h1>PIXEL HOP</h1>
+      <p>Press the letter on the next stone to hop. Wrong keys are free, but the clock is ticking! If a fish or bird
+        steals a letter, hit SPACE to get it back.</p>
+      <div class="animals" id="animals"></div>
+      <p style="margin:0 0 6px;font-size:13px">START LEVEL</p>
+      <div class="lvls" id="lvls"></div>
+      <button class="go" id="play">PLAY</button>
+      <p id="best" style="font-size:13px;margin:12px 0 0"></p>
+    </div>
+  </div>
+  <div class="ov hide" id="over">
+    <div class="card">
+      <h1>GAME OVER</h1>
+      <p id="res"></p><button class="go" id="again">MENU</button>
+    </div>
+  </div>
+
+  <script>
+    // ---------- Data ----------
+    const LEVELS = {
+      level1: ['e', 'd', 'c'],
+      level2: ['u', 'j', 'm'],
+      level3: ['r', 'f', 'v'],
+      level4: ['i', 'k', ','],
+      level5: ['e', 'd', 'c'],
+      level6: ['q', 'a', 'z'],
+      level7: ['y', 'h', 'n'],
+      level8: ['o', 'l', '.'],
+      level8: ['w', 's', 'x'],
+      level9: ['f', 'd', 's', 'a', 'j', 'k', 'l'],
+      level10: ['e', 'd', 'c'],
+      level11: ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 'e', 'i'],
+      level12: ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', 'a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+      level13: 'abcdefghijklmnopqrstuvwxyz'.split('')
+    };
+    const LEVEL_KEYS = Object.keys(LEVELS);
+    const HOPS_PER_LEVEL = 15, START_TIME = 5, SHRINK = 0.01, MIN_TIME = 0.6, MAX_LIVES = 5;
+    const TP = 30, TW = 26; // tile pitch / width (buffer px)
+    const INK = '#2a1f3a';
+
+    // ---------- Procedural shaded pixel sprites ----------
+    const mix = (c, t, a) => {
+      const n = parseInt(c.slice(1), 16), T = t ? 255 : 0, f = v => Math.round(v + (T - v) * a);
+      return '#' + ((1 << 24) | (f(n >> 16) << 16) | (f(n >> 8 & 255) << 8) | f(n & 255)).toString(16).slice(1)
+    };
+    function sprite(w, h, fn, pose) {
+      const G = [...Array(h)].map(() => Array(w).fill(null)), F = G.map(r => r.slice());
+      const set = (L, x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < w && y < h) L[y][x] = c };
+      const A = {
+        E: (cx, cy, rx, ry, c) => { for (let y = 0; y < h; y++)for (let x = 0; x < w; x++)if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1.05) set(G, x, y, c) },
+        R: (x, y, a, b, c) => { for (let j = 0; j < b; j++)for (let i = 0; i < a; i++)set(G, x + i, y + j, c) },
+        P: (x, y, c) => set(G, x, y, c),
+        f: (x, y, c) => set(F, x, y, c),
+        fr: (x, y, a, b, c) => { for (let j = 0; j < b; j++)for (let i = 0; i < a; i++)set(F, x + i, y + j, c) }
+      };
+      fn(A, pose);
+      const M = G.map(r => r.slice());
+      for (let y = 0; y < h; y++)for (let x = 0; x < w; x++) {
+        const c = G[y][x]; if (!c) continue;
+        const up = y && G[y - 1][x], lf = x && G[y][x - 1], dn = y < h - 1 && G[y + 1][x], rt = x < w - 1 && G[y][x + 1];
+        if (!up || !lf) M[y][x] = mix(c, 1, .3); else if (!dn || !rt) M[y][x] = mix(c, 0, .24);
+      }
+      for (let y = 0; y < h; y++)for (let x = 0; x < w; x++)if (F[y][x]) M[y][x] = F[y][x];
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
+      for (let y = 0; y < h; y++)for (let x = 0; x < w; x++) {
+        let c = M[y][x];
+        if (!c) { const n = (y && M[y - 1][x]) || (x && M[y][x - 1]) || (y < h - 1 && M[y + 1][x]) || (x < w - 1 && M[y][x + 1]); if (n) c = INK; }
+        if (c) { g.fillStyle = c; g.fillRect(x, y, 1, 1) }
+      }
+      return cv;
+    }
+    const legs = (A, p, c) => p ? (A.R(2, 16, 4, 2, c), A.R(11, 16, 4, 2, c)) : (A.R(4, 16, 2, 3, c), A.R(10, 16, 2, 3, c));
+    const eyes = (A, x = 13) => { A.fr(x, 6, 2, 3, INK); A.f(x, 6, '#fff'); A.f(x + 1, 8, '#5a4a7a') };
+    const pink = '#ff9db5';
+    const DEF = {
+      cat: (A, p) => {
+        const m = '#f2a65a', b = '#fff1dc'; A.R(1, 8, 2, 8, m); A.P(2, 7, m); legs(A, p, m); A.E(7, 13, 5, 4, m); A.E(8, 15, 3, 2, b);
+        A.E(12, 8, 4, 4, m); A.R(9, 2, 2, 3, m); A.R(14, 2, 2, 3, m); A.P(9, 1, m); A.P(15, 1, m); A.E(15, 10, 2, 1.4, b);
+        A.f(10, 3, pink); A.f(15, 3, pink); A.fr(1, 10, 2, 1, '#c97a35'); A.fr(1, 13, 2, 1, '#c97a35'); A.fr(5, 10, 1, 2, '#c97a35'); A.fr(8, 10, 1, 2, '#c97a35');
+        eyes(A); A.f(12, 10, pink); A.f(16, 9, '#e0607e')
+      },
+      dog: (A, p) => {
+        const m = '#d9a066', b = '#fff1dc', e = '#7a4a2a'; A.R(1, 10, 2, 5, m); A.P(1, 9, m); legs(A, p, m); A.E(7, 13, 5, 4, m); A.E(8, 15, 3, 2, b);
+        A.E(12, 8, 4, 4, m); A.E(14.5, 10, 2.5, 1.6, b); A.E(9.5, 8, 1.8, 3.4, e); eyes(A, 13); A.f(16, 9, INK); A.f(15, 11, pink)
+      },
+      bunny: (A, p) => {
+        const m = '#f6f0e6'; A.E(2, 14, 2, 2, '#fff'); legs(A, p, m); A.E(7, 13, 5, 4, m); A.E(12, 8, 4, 4, m);
+        A.E(11, 3, 1.3, 2.6, m); A.E(14, 3, 1.3, 2.6, m); A.fr(11, 2, 1, 3, pink); A.fr(14, 2, 1, 3, pink); eyes(A); A.f(12, 10, pink); A.f(16, 9, pink)
+      },
+      frog: (A, p) => {
+        const m = '#6fcf5d', b = '#d6f5b8'; legs(A, p, m); A.E(7, 13, 5, 4, m); A.E(8, 15, 3, 2, b); A.E(12, 9, 4, 3.4, m);
+        A.E(10, 5, 2, 2, m); A.E(14, 5, 2, 2, m); A.fr(10, 4, 2, 2, '#fff'); A.fr(14, 4, 2, 2, '#fff'); A.f(11, 5, INK); A.f(15, 5, INK);
+        A.fr(11, 10, 6, 1, INK); A.f(10, 11, pink); A.f(16, 8, '#2f7a3d')
+      },
+      panda: (A, p) => {
+        const m = '#fdfdfd'; legs(A, p, INK); A.E(7, 13, 5, 4, m); A.E(9, 14, 2, 2.5, INK); A.E(12, 8, 4, 4, m);
+        A.E(10, 4, 1.7, 1.7, INK); A.E(15, 4, 1.7, 1.7, INK); A.E(13.5, 7.5, 2.4, 2.4, INK); A.f(13, 7, '#fff'); A.f(16, 9, INK); A.f(12, 11, pink)
+      },
+      fox: (A, p) => {
+        const m = '#ee7b3a', b = '#fff1dc'; A.E(3, 10, 3, 3, m); A.fr(1, 9, 2, 3, '#fff'); legs(A, p, '#4a3350'); A.E(7, 13, 5, 4, m); A.E(9, 15, 3, 2, b);
+        A.E(12, 8, 4, 4, m); A.R(9, 1, 2, 4, m); A.R(14, 1, 2, 4, m); A.E(14, 10, 3, 1.8, b); A.f(9, 1, INK); A.f(15, 1, INK); eyes(A); A.f(16, 9, INK)
+      },
+      chick: (A, p) => {
+        const m = '#ffd84d'; A.E(8, 13, 5.5, 4.5, m); A.E(6, 13, 3, 2, '#f2b83a'); A.E(11, 8, 4.5, 4.5, m); A.R(10, 2, 1, 2, m); A.R(12, 1, 1, 3, m);
+        A.R(15, 8, 2, 2, '#ff9a3d'); p ? (A.fr(3, 17, 3, 1, '#ff9a3d'), A.fr(10, 17, 3, 1, '#ff9a3d')) : (A.fr(5, 17, 1, 2, '#ff9a3d'), A.fr(9, 17, 1, 2, '#ff9a3d'), A.fr(4, 18, 3, 1, '#ff9a3d'), A.fr(8, 18, 3, 1, '#ff9a3d'));
+        eyes(A, 12); A.f(11, 10, pink)
+      },
+      pig: (A, p) => {
+        const m = '#ffb3c6', d = '#e0759a'; A.fr(1, 10, 1, 1, d); A.fr(1, 11, 2, 1, d); A.fr(2, 9, 1, 1, d); legs(A, p, d); A.E(7, 13, 5, 4, m); A.E(12, 8, 4, 4, m);
+        A.R(9, 3, 2, 2, d); A.R(14, 3, 2, 2, d); A.E(14.5, 10, 2.5, 1.8, '#ff8fb0'); A.f(14, 10, '#b8406a'); A.f(16, 10, '#b8406a'); eyes(A); A.f(11, 11, pink)
+      }
+    };
+    const NAMES = Object.keys(DEF), sprites = {};
+    NAMES.forEach(n => sprites[n] = { st: sprite(18, 20, DEF[n], 0), air: sprite(18, 20, DEF[n], 1) });
+    const FISH = sprite(17, 11, A => {
+      A.R(1, 4, 2, 4, '#ff8a3d'); A.R(2, 3, 2, 6, '#ff8a3d'); A.E(9, 6, 5, 3, '#ff9d4d'); A.E(9, 7, 4, 1.5, '#ffe2b0'); A.R(8, 1, 3, 2, '#ff8a3d');
+      A.fr(8, 4, 1, 5, '#e0602a'); A.f(12, 5, INK); A.f(12, 5, INK); A.f(14, 7, '#e0602a')
+    });
+    const bird = (c) => f => sprite(12, 10, (A, p) => {
+      A.R(8, 5, 3, 2, c[1]); A.E(6, 5, 3.5, 2.5, c[0]); A.E(6, 6, 2.5, 1.4, c[2]); A.E(3, 4, 2, 2, c[0]);
+      p ? A.R(5, 6, 4, 2, c[1]) : A.R(5, 1, 3, 3, c[1]); A.f(1, 4, '#ffc233'); A.f(3, 3, INK)
+    }, f);
+    const BIRDS = [['#a9774b', '#7a5230', '#e7cfa8'], ['#4a8fe0', '#2d5fa8', '#e6f1ff']].map(c => [bird(c)(0), bird(c)(1)]);
+    const HEART = ["xx.xx..", "xxxxxxx", "xxxxxxx", ".xxxxx.", "..xxx..", "...x..."].map(s => s.padEnd(7, '.'));
+
+    // ---------- Canvas / buffer ----------
+    const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+    const lo = document.createElement('canvas'), g = lo.getContext('2d');
+    let W, H, S, DPR, ax, gy, wy;
+    function resize() {
+      DPR = devicePixelRatio || 1; W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR;
+      S = Math.max(2, Math.round(Math.min(H / 200, W / 300))); lo.width = Math.ceil(W / S); lo.height = Math.ceil(H / S); layout();
+    }
+    function layout() { ax = Math.floor(lo.width * .28); gy = Math.floor(lo.height * .62); wy = gy + 10 }
+    addEventListener('resize', resize); resize();
+    function hash(i) { i = Math.imul(i ^ 61, 2246822519); i ^= i >>> 15; i = Math.imul(i, 3266489917); return ((i ^ i >>> 13) >>> 0) / 4294967296 }
+
+    // ---------- State ----------
+    let chosen = 'random', animal = 'cat', state = 'menu';
+    let tiles, pos, cam, hops, lives, started, timeLeft, timeLimit, hopAge, shake, flash, particles, clouds, lostHearts;
+    let th, stolen, restoreT, sp, flock;
+    let best = 0; try { best = +localStorage.getItem('hop-best') || 0 } catch (e) { }
+    let lastLvl = 0; try { lastLvl = Math.min(LEVEL_KEYS.length - 1, +localStorage.getItem('hop-lastlvl') || 0) } catch (e) { }
+    let chosenLvl = lastLvl > 0 ? 'last' : 0, lvlBase = 0;
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const level = () => Math.min(lvlBase + Math.floor(hops / HOPS_PER_LEVEL), LEVEL_KEYS.length - 1);
+    function randLetter(prev) {
+      const a = LEVELS[LEVEL_KEYS[level()]]; let l, n = 0;
+      do { l = a[Math.floor(Math.random() * a.length)] } while (l === prev && a.length > 1 && ++n < 10); return l
+    }
+    function fillTiles() { while (tiles.length < pos + 12) tiles.push(randLetter(tiles[tiles.length - 1])) }
+    function reset() {
+      tiles = ['']; pos = 0; cam = 0; hops = 0; lives = MAX_LIVES; started = false; timeLimit = START_TIME; timeLeft = START_TIME;
+      hopAge = 9; shake = 0; flash = 0; particles = []; lostHearts = []; th = null; stolen = false; restoreT = 1; flock = [];
+      sp = { fish: rnd(7, 11), bird: rnd(4, 7) }; fillTiles();
+      clouds = Array.from({ length: 6 }, () => ({ x: Math.random() * 1.4, y: 6 + Math.random() * 34, s: 1 + Math.floor(Math.random() * 2), v: .012 + Math.random() * .02 }));
+    }
+    reset();
+
+    // ---------- Menu ----------
+    const an = document.getElementById('animals');
+    function buildMenu() {
+      an.innerHTML = '';
+      NAMES.forEach(n => {
+        const b = document.createElement('button'); b.className = 'an' + (chosen === n ? ' sel' : '');
+        const c = document.createElement('canvas'); c.width = 18; c.height = 20; c.getContext('2d').drawImage(sprites[n].st, 0, 0);
+        b.appendChild(c); b.onclick = () => { chosen = n; buildMenu() }; an.appendChild(b)
+      });
+      const r = document.createElement('button'); r.className = 'an' + (chosen === 'random' ? ' sel' : ''); r.textContent = 'RAND';
+      r.onclick = () => { chosen = 'random'; buildMenu() }; an.appendChild(r);
+      const lv = document.getElementById('lvls'); lv.innerHTML = '';
+      const opts = []; if (lastLvl > 0) opts.push(['last', 'LAST (' + (lastLvl + 1) + ')']);
+      LEVEL_KEYS.forEach((k, i) => opts.push([i, '' + (i + 1)]));
+      opts.forEach(([v, l]) => { const b = document.createElement('button'); b.className = 'lv' + (chosenLvl === v ? ' sel' : ''); b.textContent = l; b.onclick = () => { chosenLvl = v; buildMenu() }; lv.appendChild(b) });
+      document.getElementById('best').textContent = best ? 'BEST: ' + best + ' hops' : '';
+    }
+    buildMenu();
+    document.getElementById('play').onclick = startGame;
+    document.getElementById('again').onclick = () => { document.getElementById('over').classList.add('hide'); document.getElementById('menu').classList.remove('hide'); buildMenu(); state = 'menu' };
+    function startGame() {
+      animal = chosen === 'random' ? NAMES[Math.floor(Math.random() * NAMES.length)] : chosen;
+      lvlBase = chosenLvl === 'last' ? lastLvl : chosenLvl; reset(); timeLimit = timeLeft = Math.max(MIN_TIME, START_TIME - SHRINK * lvlBase * HOPS_PER_LEVEL); state = 'ready'; document.getElementById('menu').classList.add('hide')
+    }
+
+    // ---------- Input ----------
+    addEventListener('keydown', e => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (state === 'menu' && e.key === 'Enter') { startGame(); return }
+      if (state !== 'ready' && state !== 'playing') return;
+      if (e.key === ' ') { e.preventDefault(); if (stolen) shoo(); return }
+      if (e.key.length !== 1) return;
+      if (!stolen && e.key.toLowerCase() === tiles[pos + 1]) hop(); else shake = 1;
+    });
+    function dust(x, y, cols, n) { for (let i = 0; i < n; i++)particles.push({ x: x + (Math.random() - .5) * 8, y, vx: (Math.random() - .5) * 50, vy: -15 - Math.random() * 40, life: 1, c: cols[i % cols.length] }) }
+    function hop() {
+      pos++; hops++; hopAge = 0;
+      lastLvl = level(); try { localStorage.setItem('hop-lastlvl', lastLvl) } catch (e) { }
+      if (!started) { started = true; state = 'playing' }
+      timeLimit = Math.max(MIN_TIME, START_TIME - SHRINK * (hops + lvlBase * HOPS_PER_LEVEL)); timeLeft = timeLimit; fillTiles();
+      dust(ax, gy, ['#fff', '#e8d9b0', '#a7e38f'], 7);
+    }
+    function shoo() {
+      stolen = false; restoreT = 0;
+      if (th) { if (th.kind === 'fish') th.ph = 'flee'; else { th.ph = 'flee'; th.vx = (Math.random() < .5 ? -1 : 1) * 60; th.vy = -45 } }
+    }
+
+    // ---------- Update ----------
+    let last = performance.now();
+    function loop(now) { const dt = Math.min(.05, (now - last) / 1000); last = now; update(dt); draw(now / 1000); requestAnimationFrame(loop) }
+    const tx = () => ax + (pos + 1 - cam) * TP;
+    function update(dt) {
+      layout();
+      clouds.forEach(c => { c.x -= c.v * dt; if (c.x < -.2) c.x = 1.2 });
+      cam += (pos - cam) * Math.min(1, dt * 12);
+      hopAge += dt; shake = Math.max(0, shake - dt * 5); flash = Math.max(0, flash - dt * 2.5); restoreT = Math.min(1, restoreT + dt * 3.5);
+      particles.forEach(p => { p.vy += 140 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * 1.8 }); particles = particles.filter(p => p.life > 0);
+      lostHearts.forEach(h => h.t += dt); lostHearts = lostHearts.filter(h => h.t < 1);
+      flock.forEach(b => { b.x += b.v * dt; b.t += dt }); flock = flock.filter(b => b.x > -20);
+      if (state === 'playing') {
+        timeLeft -= dt;
+        if (timeLeft <= 0) { lives--; flash = 1; timeLeft = timeLimit; lostHearts.push({ i: lives, t: 0 }); if (lives <= 0) gameOver() }
+        sp.fish -= dt; sp.bird -= dt;
+        if (sp.fish <= 0) { sp.fish = rnd(8, 14); if (!th && !stolen) th = { kind: 'fish', ph: 'jump', t: 0, x: -99, y: wy + 30, vy: 0 } }
+        if (sp.bird <= 0) {
+          sp.bird = rnd(5, 9);
+          if (Math.random() < .45 && !th && !stolen) th = { kind: 'bird', ph: 'in', t: 0, x: lo.width + 10, y: rnd(12, 30), vx: -1, vy: 0, c: Math.floor(Math.random() * 2) };
+          else flock.push({ x: lo.width + 10, y: rnd(10, 48), v: -rnd(26, 46), c: Math.floor(Math.random() * 2), t: 0 })
+        }
+      }
+      if (th) {
+        th.t += dt; const X = tx();
+        if (th.kind === 'fish') {
+          if (th.ph === 'jump') {
+            const u = th.t / .9, Hh = wy - (gy - 34); th.x = X - 17 + 34 * u; th.y = wy - Hh * 4 * u * (1 - u); th.vy = -Hh * 4 * (1 - 2 * u);
+            if (!th.s0) { th.s0 = 1; dust(th.x, wy, ['#bfe9ff', '#fff'], 8) }
+            if (u >= .5 && !th.got) { th.got = 1; stolen = true }
+            if (u >= 1) { th.ph = 'hold'; th.t = 0; dust(th.x, wy, ['#bfe9ff', '#fff'], 8) }
+          }
+          else if (th.ph === 'hold') { th.x = X + 17; th.y = wy - Math.abs(Math.sin(th.t * 6)) * 8 }
+          else { th.y += 60 * dt; if (th.y > wy + 8) th = null }
+        } else {
+          if (th.ph === 'in') {
+            const dx = X - th.x, dy = (gy - 36) - th.y, d = Math.hypot(dx, dy);
+            if (d < 3) { th.ph = 'hold'; th.t = 0; stolen = true } else { th.x += dx / d * 85 * dt; th.y += dy / d * 85 * dt; th.vx = dx }
+          }
+          else if (th.ph === 'hold') { th.x = X + Math.cos(th.t * 3) * 12; th.y = gy - 36 + Math.sin(th.t * 3) * 4; th.vx = -Math.sin(th.t * 3) }
+          else { th.x += th.vx * dt; th.y += th.vy * dt; if (th.x < -20 || th.x > lo.width + 20 || th.y < -20) th = null }
+        }
+      }
+    }
+    function gameOver() {
+      state = 'over';
+      if (hops > best) { best = hops; try { localStorage.setItem('hop-best', best) } catch (e) { } }
+      document.getElementById('res').innerHTML = 'Hops: ' + hops + ' (level ' + (level() + 1) + ')<br>Best: ' + best;
+      setTimeout(() => document.getElementById('over').classList.remove('hide'), 500);
+    }
+
+    // ---------- Draw ----------
+    function px(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), w, h) }
+    function bitmap(c, rows, x, y, s, col, hi) { rows.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === 'x') px(c, x + i * s, y + j * s, s, s, col) })); if (hi) px(c, x + s, y + s, s, s, hi) }
+    function disc(c, cx, cy, r, col) { for (let y = -r; y <= r; y++)for (let x = -r; x <= r; x++)if (x * x + y * y <= r * r + r * .6) px(c, cx + x, cy + y, 1, 1, col) }
+    function draw(t) {
+      const bw = lo.width, bh = lo.height; g.imageSmoothingEnabled = false;
+      // sky: bands with dithered seams
+      const sky = ['#5eb4ea', '#74c2ee', '#8cd0f3', '#a3dcf7', '#bbe7fa', '#d2f1fc', '#e8f8ff'], bandH = Math.ceil(wy / sky.length);
+      sky.forEach((c, i) => { px(g, 0, i * bandH, bw, bandH + 1, c); if (i) for (let x = 0; x < bw; x += 2)for (let k = 0; k < 2; k++)if ((x / 2 + k) % 2 === 0) px(g, x + k, i * bandH + k, 1, 1, sky[i - 1]) });
+      // sun with glow
+      const sx = bw - 36, sy = 26; disc(g, sx, sy, 17, '#f2fbff'); disc(g, sx, sy, 13, '#fff7c2'); disc(g, sx, sy, 9, '#ffe873'); disc(g, sx - 2, sy - 2, 5, '#fff3a8');
+      // mountains
+      [[.06, '#9fb8dd', '#dbe8fa', 54, 0], [.14, '#7e9fcc', '#c9dcf2', 40, 2]].forEach(([par, col, snow, hh, ph]) => {
+        for (let x = 0; x < bw; x++) {
+          const o = x + cam * TP * par, y = Math.floor(wy - hh - 14 * Math.sin(o / 46 + ph) - 8 * Math.sin(o / 19 + ph * 2) - 4 * Math.sin(o / 9));
+          px(g, x, y, 1, wy - y, col); if (y < wy - hh - 4) px(g, x, y, 1, Math.min(5, Math.floor(wy - hh - 2 - y)), snow)
+        }
+      });
+      // clouds
+      clouds.forEach(c => {
+        const x = Math.floor(c.x * bw), y = c.y, s = c.s;
+        px(g, x, y + 3 * s, 20 * s, 4 * s, '#fff'); px(g, x + 3 * s, y + s, 7 * s, 3 * s, '#fff'); px(g, x + 9 * s, y, 7 * s, 4 * s, '#fff'); px(g, x, y + 6 * s, 20 * s, s, '#cfe6f6'); px(g, x + 2 * s, y + 7 * s, 14 * s, s, '#e1f0fa')
+      });
+      // far bank: hills + pines
+      for (let x = 0; x < bw; x += 2) { const h = Math.floor(11 * (1 + Math.sin((x + cam * TP * .4) / 34)) / 2) + 5; px(g, x, wy - h, 2, h, '#8fd17f'); px(g, x, wy - h, 2, 1, '#b5e69f') }
+      const P = .32, i0 = Math.floor(cam * TP * P / 22) - 1;
+      for (let i = i0; i < i0 + bw / 22 + 3; i++) {
+        const x = Math.round(i * 22 + hash(i) * 10 - cam * TP * P), h = 13 + Math.floor(hash(i + 99) * 11), b = wy - 4;
+        px(g, x - 1, b - 3, 2, 4, '#6b4a2f');
+        for (let r = 0; r < h; r++) { const hf = Math.floor(r / h * 6) + 1; px(g, x - hf, b - 3 - h + r, hf * 2 + 1, 1, '#2f7d4f'); px(g, x - hf, b - 3 - h + r, Math.max(1, hf - 1), 1, '#3f9a62'); px(g, x + hf, b - 3 - h + r, 1, 1, '#235f3c') }
+      }
+      // water
+      ['#4cb9ea', '#3aa4dc', '#3292cb', '#2a7fb8'].forEach((c, i) => px(g, 0, wy + i * 14, bw, i === 3 ? bh : 15, c));
+      for (let k = 0; k < 7; k++) { const y = wy + 3 + k * 7; for (let x = 0; x < bw; x += 3) { if (Math.sin((x + cam * TP * (.9 + .04 * k)) / 9 + t * (1 + .15 * k) + k * 2) > .62) px(g, x, y, 3, 1, k % 2 ? '#8fd8f7' : '#c6eeff') } }
+      // tiles
+      const letters = [], X0 = tx();
+      for (let i = 0; i < tiles.length; i++) {
+        const cx = ax + (i - cam) * TP, x = Math.round(cx - TW / 2); if (x < -TW || x > bw) continue;
+        const tgt = i === pos + 1;
+        px(g, x, gy - 3, TW, 21, INK); px(g, x + 1, gy - 2, TW - 2, 19, '#b98458');
+        px(g, x + 1, gy + 4, TW - 2, 1, '#a06f45'); px(g, x + 1, gy + 10, TW - 2, 1, '#a06f45'); px(g, x + 1, gy + 16, TW - 2, 1, '#8f6038');
+        px(g, x + 9, gy + 4, 1, 6, '#a06f45'); px(g, x + 18, gy + 10, 1, 6, '#a06f45'); px(g, x + 4, gy + 10, 1, 6, '#a06f45');
+        px(g, x + 1, gy - 2, 3, 18, '#d09a6a'); px(g, x + TW - 3, gy - 2, 2, 18, '#9b6b43');
+        px(g, x, gy - 4, TW, 6, INK); px(g, x + 1, gy - 3, TW - 2, 4, '#5fc54f'); px(g, x + 1, gy - 3, TW - 2, 1, '#9be885'); px(g, x + 1, gy, TW - 2, 1, '#48a83e');
+        for (let k = 0; k < 5; k++)if (hash(i * 13 + k) > .6) px(g, x + 2 + k * 5, gy + 1, 1, 2, '#48a83e');
+        if (hash(i * 7) > .55 && i > pos) {
+          const fx = x + 4 + Math.floor(hash(i * 3) * 17), fc = ['#ff6f9c', '#fff', '#ffd84d', '#b98cff'][Math.floor(hash(i) * 4)];
+          px(g, fx, gy - 5, 1, 3, '#2f8a3d'); px(g, fx - 1, gy - 6, 3, 1, fc); px(g, fx, gy - 7, 1, 3, fc); px(g, fx, gy - 6, 1, 1, '#ffd84d')
+        }
+        // submerged tint + foam
+        g.fillStyle = 'rgba(58,164,220,.55)'; g.fillRect(x, wy, TW, gy + 18 - wy); px(g, x - 1, wy, TW + 2, 1, '#e8f8ff');
+        if (hash(i * 5) > .6) { px(g, x + TW + 2, wy + 2, 6, 2, '#3f9a4a'); px(g, x + TW + 3, wy + 1, 4, 1, '#5dbb62'); px(g, x + TW + 5, wy, 1, 1, '#ff9db5') }
+        // letter plaque
+        if (i > pos && tiles[i]) {
+          const off = tgt && restoreT < 1 ? -Math.round((1 - restoreT) * 14) : 0;
+          if (!(tgt && stolen)) {
+            px(g, x + 3, gy + 5 + off, TW - 6, 11, INK); px(g, x + 4, gy + 6 + off, TW - 8, 9, tgt ? '#ffd84d' : '#e9d3a8'); px(g, x + 4, gy + 6 + off, TW - 8, 1, tgt ? '#fff3a0' : '#f6e8c8');
+            letters.push({ x: cx, y: gy + 10.5 + off, l: tiles[i], tgt })
+          }
+          else { px(g, x + 3, gy + 5, TW - 6, 11, INK); px(g, x + 4, gy + 6, TW - 8, 9, '#8a6a48') }
+        }
+      }
+      // animal
+      const p = Math.min(1, hopAge / .3), arc = p < 1 ? Math.round(Math.sin(p * Math.PI) * 17) : 0;
+      let sw = 18, sh = 20, spr = sprites[animal].st;
+      if (p < 1) { if (p < .1 || p > .88) { sw = 20; sh = 18 } else { sw = 16; sh = 22; spr = sprites[animal].air } }
+      else if (state !== 'over' && Math.floor(t * 3) % 2) sh = 19;
+      px(g, ax - 8 + arc / 4, gy - 4, 16 - arc / 2, 2, 'rgba(42,31,58,.3)');
+      if (state === 'over') g.globalAlpha = .5;
+      g.drawImage(spr, Math.round(ax - sw / 2), gy - 3 - sh - arc, sw, sh); g.globalAlpha = 1;
+      // decor birds
+      flock.forEach(b => g.drawImage(BIRDS[b.c][Math.floor(b.t * 8) % 2], Math.round(b.x), Math.round(b.y + Math.sin(b.t * 3) * 2)));
+      // thief
+      let carry = null;
+      if (th) {
+        if (th.kind === 'fish') {
+          if (th.y < wy + 2) {
+            let a = th.ph === 'jump' ? Math.atan2(th.vy, 34) : 0; a = Math.round(a / (Math.PI / 4)) * (Math.PI / 4);
+            g.save(); g.translate(Math.round(th.x), Math.round(th.y)); g.rotate(a); g.drawImage(FISH, -8, -5); g.restore()
+          }
+          if (stolen) carry = { x: th.x + 1, y: th.y - 12 };
+        } else {
+          g.save(); g.translate(Math.round(th.x), Math.round(th.y)); if (th.vx > 0) g.scale(-1, 1);
+          g.drawImage(BIRDS[th.c][Math.floor(th.t * 10) % 2], -6, -5); g.restore();
+          if (stolen) carry = { x: th.x, y: th.y + 11 };
+        }
+      }
+      particles.forEach(q => { g.globalAlpha = Math.max(0, q.life); px(g, ax + q.x, gy - 2 + q.y, 2, 2, q.c) }); g.globalAlpha = 1;
+      if (carry) { px(g, carry.x - 5, carry.y - 5, 11, 11, INK); px(g, carry.x - 4, carry.y - 4, 9, 9, '#ffd84d'); letters.push({ x: carry.x, y: carry.y, l: tiles[pos + 1], tgt: 0, small: 1 }) }
+      // blit
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.imageSmoothingEnabled = false; ctx.drawImage(lo, 0, 0, bw * S, bh * S);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      letters.forEach(o => {
+        const sz = (o.small ? 7 : o.tgt ? 9 : 7) * S, sh2 = o.tgt && shake > 0 ? Math.round(Math.sin(shake * 40) * 3 * shake) * S / 2 : 0;
+        ctx.font = 'bold ' + sz + 'px "Courier New",monospace';
+        const L = o.l.toUpperCase(), X = o.x * S + sh2, Y = o.y * S + S * .3;
+        ctx.fillStyle = o.tgt || o.small ? '#b8860b' : '#a6895a'; ctx.fillText(L, X + S * .5, Y + S * .5);
+        ctx.fillStyle = INK; ctx.fillText(L, X, Y);
+      });
+      // HUD
+      const hs = Math.max(3, S);
+      for (let i = 0; i < MAX_LIVES; i++) {
+        const full = i < lives; bitmap(ctx, HEART, 14 + i * 8 * hs + hs, 14 + hs, hs, INK);
+        bitmap(ctx, HEART, 14 + i * 8 * hs, 14, hs, full ? '#e5384f' : '#6b5a7a', full ? '#ffb0bd' : null)
+      }
+      lostHearts.forEach(h => { ctx.globalAlpha = 1 - h.t; bitmap(ctx, HEART, 14 + h.i * 8 * hs, 14 - h.t * 40, hs, '#e5384f') }); ctx.globalAlpha = 1;
+      ctx.textBaseline = 'top'; ctx.font = 'bold 18px "Courier New",monospace';
+      const info = 'LEVEL ' + (level() + 1) + '   HOPS ' + hops; ctx.fillStyle = INK; ctx.fillText(info, W / 2 + 2, 20); ctx.fillStyle = '#fff'; ctx.fillText(info, W / 2, 18);
+      const N = 24, bwid = Math.min(360, W * .6), bx = W / 2 - bwid / 2, by = 48, sw2 = bwid / N;
+      px(ctx, bx - 4, by - 4, bwid + 8, 24, INK); px(ctx, bx, by, bwid, 16, '#fff3d6');
+      const frac = started ? Math.max(0, timeLeft / timeLimit) : 1, on = Math.ceil(frac * N), col = frac > .5 ? '#4fc24a' : frac > .25 ? '#ffc233' : '#e5384f';
+      for (let i = 0; i < on; i++) { px(ctx, bx + i * sw2 + 1, by + 2, sw2 - 2, 12, col) }
+      ctx.font = 'bold 13px "Courier New",monospace'; ctx.fillStyle = INK;
+      ctx.fillText(started ? timeLeft.toFixed(2) + 's / ' + timeLimit.toFixed(2) + 's' : 'TIMER STARTS ON FIRST HOP', W / 2, by + 26);
+      const msg = stolen ? (th && th.kind === 'fish' ? 'A FISH STOLE IT! HIT SPACE!' : 'A BIRD STOLE IT! HIT SPACE!') : state === 'ready' ? 'PRESS THE YELLOW LETTER!' : '';
+      if (msg) { ctx.font = 'bold 22px "Courier New",monospace'; const yy = H * .2 + (stolen ? Math.sin(t * 14) * 3 : 0); ctx.fillStyle = INK; ctx.fillText(msg, W / 2 + 2, yy + 2); ctx.fillStyle = stolen ? '#ff5d6c' : '#ffd84d'; ctx.fillText(msg, W / 2, yy) }
+      drawHands(t);
+      if (flash > 0) { ctx.fillStyle = 'rgba(229,56,79,' + (flash * .35) + ')'; ctx.fillRect(0, 0, W, H) }
+    }
+    // ---------- Hand guide (touch-typing fingers) ----------
+    const FM = {};
+    [['L', 0, 'qaz'], ['L', 1, 'wsx'], ['L', 2, 'edc'], ['L', 3, 'rfvtgb'], ['R', 3, 'yhnujm'], ['R', 2, 'ik'], ['R', 1, 'ol'], ['R', 0, 'p']]
+      .forEach(([h, f, s]) => [...s].forEach(c => FM[c] = [h, f]));
+    function drawHands(t) {
+      if (state !== 'ready' && state !== 'playing') return;
+      const hu = Math.max(2, Math.round(S * .8)), top = H - 12 * hu - 12, key = tiles[pos + 1], tgt = stolen ? null : FM[key];
+      const pulse = Math.sin(t * 9) > 0 ? '#ffd84d' : '#fff08a', skin = '#f5c9a0', nail = '#fde3cc', FH = [9, 12, 14, 12];
+      px(ctx, W / 2 - 33 * hu, top - 16 * hu, 66 * hu, H, 'rgba(42,31,58,.4)');
+      [['L', W / 2 - 29 * hu], ['R', W / 2 + 10 * hu]].forEach(([side, ox]) => {
+        const fingers = [];
+        for (let f = 0; f < 4; f++)fingers.push({ x: (side === 'L' ? f : 3 - f) * 5, y: -FH[f], w: 4, h: FH[f] + 1, hl: !!tgt && tgt[0] === side && tgt[1] === f });
+        const palm = { x: 0, y: 0, w: 19, h: 12, hl: false }, thumb = { x: side === 'L' ? 19 : -6, y: 5, w: 6, h: 5, hl: stolen };
+        const all = [...fingers, palm, thumb];
+        all.forEach(r => px(ctx, ox + (r.x - 1) * hu, top + (r.y - 1) * hu, (r.w + 2) * hu, (r.h + 2) * hu, INK));
+        all.forEach(r => px(ctx, ox + r.x * hu, top + r.y * hu, r.w * hu, r.h * hu, r.hl ? pulse : skin));
+        fingers.forEach(r => px(ctx, ox + (r.x + 1) * hu, top + (r.y + 1) * hu, 2 * hu, hu, r.hl ? '#fff' : nail));
+        px(ctx, ox + 2 * hu, top + 10 * hu, 15 * hu, hu, '#dca97c');
+        // thumb/finger highlight labels
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = INK;
+        fingers.forEach(r => { if (r.hl) { ctx.font = 'bold ' + (3.4 * hu) + 'px "Courier New",monospace'; ctx.fillText(key.toUpperCase(), ox + (r.x + 2) * hu, top + (r.y + 5) * hu) } });
+        if (thumb.hl) { ctx.font = 'bold ' + (2 * hu) + 'px "Courier New",monospace'; ctx.fillText('SPC', ox + (thumb.x + 3) * hu, top + 7.5 * hu) }
+      });
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+
+</html>
