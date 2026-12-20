@@ -172,19 +172,23 @@
       level2: ['u', 'j', 'm'],
       level3: ['r', 'f', 'v'],
       level4: ['i', 'k', ','],
-      level5: ['e', 'd', 'c'],
-      level6: ['q', 'a', 'z'],
-      level7: ['y', 'h', 'n'],
-      level8: ['o', 'l', '.'],
-      level8: ['w', 's', 'x'],
-      level9: ['f', 'd', 's', 'a', 'j', 'k', 'l'],
-      level10: ['e', 'd', 'c'],
-      level11: ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 'e', 'i'],
-      level12: ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', 'a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
-      level13: 'abcdefghijklmnopqrstuvwxyz'.split('')
+      level4: ['i', 'k', ','],
+      level5: ['t', 'g', 'b'],
+      level6: ['y', 'h', 'n'],
+      level7: ['q', 'a', 'z'],
+      level8: ['p', ';', '/'],
+      level9: ['t', 'g', 'b'],
+      level10: ['o', 'l', '.'],
+      level11: ['w', 's', 'x'],
+      level12: ['f', 'd', 's', 'a', 'j', 'k', 'l'],
+      level13: ['e', 'd', 'c'],
+      level14: ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 'e', 'i'],
+      level15: ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', 'a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+      level16: 'abcdefghijklmnopqrstuvwxyz'.split(''),
+      level17: 'abcdefghijklmnopqrstuvwxyz'.split('')
     };
     const LEVEL_KEYS = Object.keys(LEVELS);
-    const HOPS_PER_LEVEL = 15, START_TIME = 5, SHRINK = 0.01, MIN_TIME = 0.6, MAX_LIVES = 5;
+    const HOPS_PER_LEVEL = 60, START_TIME = 5, SHRINK = 0.01, MIN_TIME = 0.6, MAX_LIVES = 5;
     const TP = 30, TW = 26; // tile pitch / width (buffer px)
     const INK = '#2a1f3a';
 
